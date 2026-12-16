@@ -1,6 +1,5 @@
-// Blyns Airlines Firebase Web App configuration.
-// The browser UI does not use Firebase Authentication or direct Firestore access.
-// Firestore requests are handled by the protected Cloudflare Pages Function.
+// Blyns Airlines official Firebase Web App configuration (Blueprint v1.2).
+// This is public client configuration. No Firebase Authentication is used.
 export const firebaseConfig = {
   apiKey: "AIzaSyArSWeQAsffyYw-oQbz3dHMv0VqHRnfyvA",
   authDomain: "blynsairsystem.firebaseapp.com",

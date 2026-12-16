@@ -1,40 +1,46 @@
-# Changelog — Blyns Airlines Admin
+# CHANGELOG — Blyns Airlines Admin
 
-## v0.2 — 16 December 2026
+## v0.3 — 16 December 2026
 
-### Scope
-- Rebuilt the two admin portals for Phase 2: Airline Admin and Airport Admin only.
-- Kept the seven-phase project roadmap unchanged.
+### Sebab revisi
+Pakej v0.2 menggunakan Cloudflare Pages Function, service account, shared admin PIN dan Firestore REST proxy. Semua itu bercanggah dengan arahan wajib Direct Firebase dalam Master Blueprint v1.2.
 
-### Decisions applied
-- Removed Firebase Authentication and all Firebase Auth SDK usage.
-- Replaced the previous v0.1 email/password sign-in flow with a server-validated shared admin access code.
-- Moved privileged Firestore access to a Cloudflare Pages Function using a server-side service account secret.
-- Set browser Firestore rules to deny direct access.
-- Kept the Master Blueprint Firestore collection names; no separate `routes` collection was added.
+### Fail berubah
+- `airline-admin.html` — entry point statik untuk Airline Admin; memuatkan modul kongsi.
+- `airport-admin.html` — entry point statik untuk Airport Admin; memuatkan modul kongsi.
+- `assets/css/admin.css` — gunakan system font stack tanpa provider font luar.
+- `assets/js/firebase-config.js` — konfigurasi rasmi v1.2.
+- `assets/js/firebase.js` — initialize Firebase app dan Firestore terus dalam browser.
+- `assets/js/admin-app.js` — buang login PIN, token session, fetch API, demo local-storage dan panggilan server; semua CRUD terus melalui Firebase Web SDK. Pulihkan deklarasi `NAV` dan `MODULES` yang tertinggal dalam skrip revisi awal; tukar helper `apiRequest` kepada `queryCollection`; semak keunikan Flight Number ketika cipta/edit; status operasi tempatan dipisahkan daripada status penerbangan Airline; buang tindakan delete pada flight supaya cancellation dibuat melalui status.
+- `firestore.rules` — tambah semakan rujukan asas menggunakan `existsAfter/getAfter` untuk terminal-airport, gate/counter/belt-terminal, aircraft-seatMap, flight-aircraft/airport dan flightOperation-flight/airport/resource.
+- `firestore.rules` — benarkan bacaan dan write Phase 2 dengan validasi bentuk dokumen; koleksi fasa lain kekal denied.
+- `README.md` — arahan setup tanpa perkhidmatan perantara.
+- `PHASE-TRACKER.md` — status revisi terkini.
 
-### Airline Admin
-- Added aircraft CRUD.
-- Added seat map configuration and seat-definition generation.
-- Synchronized aircraft ↔ seat-map references when either side is assigned or changed; prevents deleting an aircraft that is still used by a flight.
-- Added flight and schedule CRUD.
-- Added fare/package CRUD.
-- Creating a flight provisions departure and arrival `flightOperations` documents automatically.
+### Perubahan tingkah laku
+- Portal terus terbuka melalui halaman Admin masing-masing; tiada login/Auth/PIN.
+- Firestore query untuk Airport Admin ditapis oleh `airportId`; penerbangan berkaitan diambil menggunakan `flightId` individu.
+- Flight create/update menggunakan batch untuk mengekalkan linked departure/arrival operations.
+- Flight tidak menyediakan tindakan delete; pembatalan dibuat dengan menukar status kepada `cancelled`.
+- Schedule change menyegarkan estimated local time hanya apabila nilainya masih ikut jadual asal; nilai tempatan yang telah diubah dikekalkan.
+- Seat map dijana berdasarkan model dan capacity aircraft; link aircraft ↔ seatMap disegerakkan.
+- Penghapusan rekod asas disekat apabila rekod tersebut masih dirujuk oleh rekod lain.
+- Airport Flight Operations memaparkan status penerbangan milik Airline secara berasingan daripada local status, serta gate, counter, baggage belt dan estimated time.
+- Staff PIN tidak disimpan secara plain text; browser menghasilkan PBKDF2-SHA256 verifier. Ini bukan autentikasi atau perlindungan database.
+- Route kekal sebagai data origin/destination pada `flights`; tiada koleksi baru.
 
-### Airport Admin
-- Added airport registry, terminal, gate, counter and baggage belt management.
-- Added airport-scoped local flight operations management.
-- Airport operations UI only edits local assignments, estimated times and local status.
-- Added airport staff create, edit and delete management with server-side PBKDF2-SHA256 PIN verification data.
-- Bound terminal, gate, counter and baggage-belt forms to the selected Active Airport to prevent cross-airport terminal references.
-- Added initial generated internal airport network: BIA, BCA and BRA.
+### Kesan pada data/portal lain
+Tiada perubahan nama koleksi atau hubungan ID blueprint. Koleksi later-phase tidak ditulis. Airport Admin dan Airline Admin masih dua kuasa berasingan pada UI/logik.
 
-### Continuity
-- `Blyns_Airlines_Admin_Foundation_v0.1.zip` is superseded for admin access because it used Firebase Authentication.
-- This version is not marked deployed or live-tested. Cloudflare secrets, service account IAM and Firestore rules still require setup in the owner's account.
-
-### Validation record
-- `node --check` passed for frontend and Pages Function JavaScript.
-- HTML parser checks passed for both admin entry pages.
-- Mock API tests passed for access-code validation, portal collection boundaries, service-account OAuth flow, automatic departure/arrival operation creation, seat-map/aircraft reference synchronization, and staff PIN verifier handling.
-- Live Firebase/Cloudflare deployment and browser visual verification remain pending.
+### Status ujian
+- [x] Syntax JavaScript (`admin-app.js`, `firebase.js`, `firebase-config.js`).
+- [x] HTML parsing (`airline-admin.html`, `airport-admin.html`).
+- [x] CSS parsing (`admin.css`).
+- [x] Mock-browser boot dan render semua halaman Phase 2 (Airline 5 halaman, Airport 8 halaman) dengan Firestore stub kosong; ini bukan ujian CRUD/live.
+- [x] Mock Firestore data-flow test: reciprocal aircraft-seatMap links, dua flightOperations bagi setiap flight, schedule update mengekalkan local estimates yang telah diubah Airport, route change memindahkan arrival operation ke destinasi baharu, referenced-aircraft delete guard dan salted PBKDF2-SHA256 staff PIN verifier. Ujian ini mengesahkan logik aplikasi menggunakan fake store, bukan Firebase sebenar.
+- [x] Static scan: tiada Firebase Auth, fetch endpoint, Worker, Pages Function, Cloud Function, service account atau REST proxy.
+- [x] Static review Firestore Rules untuk collection dan reference checks.
+- [ ] Firestore Rules Emulator validation — belum dilakukan.
+- [ ] Firebase live reads/writes — belum dilakukan.
+- [ ] Cloudflare Pages deployment — belum dilakukan.
+- [ ] Owner acceptance — belum diperoleh.

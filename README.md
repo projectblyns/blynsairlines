@@ -1,151 +1,114 @@
-# Blyns Airlines — Airline & Airport Admin v0.2
+# Blyns Airlines — Admin Phase 2 v0.3
 
-**Scope:** Phase 2 — Airline & Airport Management only.
+**Skop:** Phase 2 — Airline & Airport Management sahaja.
 
-This package contains two separate admin pages that share one Firestore database and one backend:
+Pakej ini mengandungi dua portal berasingan yang berkongsi satu projek Firestore:
 
 - `airline-admin.html` — Airline Admin.
 - `airport-admin.html` — Airport Admin.
 
-The project is a **simulation**. It is not a real airline system and does not process real payments or issue valid travel documents.
+Blyns Airlines ialah simulasi. Pakej ini tidak memproses bayaran sebenar dan tidak mengeluarkan dokumen perjalanan sah.
 
-## Decisions followed
+## Arahan blueprint yang diikuti
 
-- No Firebase Authentication is used.
-- The admin access code is checked by a Cloudflare Pages Function. It is not embedded in frontend code.
-- Firestore is accessed server-side using a service account held as a Cloudflare secret.
-- Browser access to Firestore is denied by `firestore.rules`.
-- The Firestore collection structure follows the Master Blueprint. No separate `routes` collection is introduced: origin and destination live on `flights`.
-- Airline Admin owns aircraft, seat maps, flights/schedules and fare packages.
-- Airport Admin owns airport registry, terminals, gates, counters, baggage belts, local flight operations and staff records.
-- Creating a flight automatically creates its departure operation at the origin and arrival operation at the destination. Airport Admin can then assign local resources and update local status/times. The selected Active Airport is the context for all airport-owned resources, so terminals, gates, counters, baggage belts and staff records are attached to that airport.
-- Printing, FIDS, passenger booking, Staff Portal and Kiosk are not included in this Phase 2 package.
+- Satu Firebase project rasmi: `blynsairsystem`.
+- Sambungan browser terus ke Cloud Firestore menggunakan Firebase Web SDK modular.
+- Tiada Firebase Authentication, tiada login, tiada admin PIN frontend.
+- Tiada Worker, Pages Function, Cloud Function, Cloud Run, API proxy, REST proxy, server perantara atau service account.
+- Cloudflare Pages digunakan sebagai hosting statik sahaja; satu repository dan satu deployment.
+- Koleksi Firestore dan pemilikan data dikekalkan mengikut Master Blueprint v1.2. Tiada koleksi `routes` baharu.
+- Route diurus sebagai `originAirportId` dan `destinationAirportId` pada dokumen `flights`.
+- Airline Admin mengurus aircraft, seat maps, routes/flights, jadual, fares dan packages.
+- Airport Admin mengurus airport, terminal, gate, counter, baggage belt, flight operations tempatan dan staff records.
+- Membina flight secara automatik menghasilkan satu `departure` operation di airport asal dan satu `arrival` operation di airport destinasi.
+- Perubahan jadual yang dibuat Airline akan mengemas kini anggaran tempatan yang masih mengikut jadual asal; anggaran tempatan yang telah diubah oleh Airport Admin dikekalkan.
+- Airport Admin hanya mengubah tugasan gate/counter/belt, estimated time dan local status. Ia tidak mengubah data penerbangan milik Airline. Jadual operasi memaparkan status penerbangan Airline secara berasingan daripada local operation status supaya perubahan/cancellation Airline jelas kepada Airport.
+- Seat map dijana berdasarkan model dan kapasiti aircraft yang dipilih; seat map dipautkan dua hala kepada aircraft.
+- Rekod staff diurus di Airport Admin. Staff Portal dan fungsi kerja staf kekal Phase 5.
+- Passenger Website, FIDS, Staff Portal, Kiosk, printing dan modul fasa lain tidak dimasukkan.
 
-## Files
+## Susunan fail
 
 ```text
-Blyns_Airlines_Admin_Phase2_v0.2/
+Blyns_Airlines_Admin_Phase2_v0.3/
 ├── airline-admin.html
 ├── airport-admin.html
 ├── firestore.rules
 ├── README.md
 ├── CHANGELOG.md
 ├── PHASE-TRACKER.md
-├── assets/
-│   ├── css/admin.css
-│   └── js/
-│       ├── admin-app.js
-│       └── firebase-config.js
-└── functions/
-    └── api/admin.js
+└── assets/
+    ├── css/admin.css
+    └── js/
+        ├── firebase-config.js
+        ├── firebase.js
+        └── admin-app.js
 ```
 
-## Local preview (no Firebase required)
+## Deploy statik melalui Cloudflare Pages
 
-1. Open a terminal in this folder.
-2. Run a local static server:
+1. Letakkan kandungan folder ini di root repository GitHub yang sama dengan projek Blyns Airlines.
+2. Sambungkan repository tersebut kepada Cloudflare Pages.
+3. Gunakan build command kosong dan output directory `.` (repository root).
+4. Pastikan deployment hanya static assets; jangan cipta folder `functions/`, Worker, Pages Function atau backend tambahan.
+5. Selepas deploy, buka fail `airline-admin.html` dan `airport-admin.html` pada domain Pages yang sama.
+
+## Cara uji secara tempatan
+
+1. Extract folder ini.
+2. Jalankan local static server dalam folder tersebut:
 
    ```bash
    python -m http.server 8000
    ```
 
-3. Open either page:
-   - `http://localhost:8000/airline-admin.html`
-   - `http://localhost:8000/airport-admin.html`
-4. Select **Explore local demo**.
+3. Buka `http://localhost:8000/airline-admin.html` atau `http://localhost:8000/airport-admin.html`.
+4. Portal akan cuba menyambung terus ke Firebase. Tiada skrin login.
 
-The demo seeds sample airports, an aircraft, a seat map, a fare package and a sample flight. Demo changes are stored in this browser's local storage only. They are not written to Firebase.
+## Persediaan Firestore
 
-## Cloudflare Pages deployment
+1. Buka Firebase Console projek `blynsairsystem`.
+2. Pastikan Cloud Firestore telah diwujudkan.
+3. Buka Firestore Database → Rules.
+4. Salin kandungan `firestore.rules` dan tekan Publish.
+5. Muat semula salah satu portal Admin.
 
-Deploy this folder as the root of one Cloudflare Pages project. No build command is required; the output directory is `.`. Keep the `functions/` directory at the project root so Cloudflare Pages deploys `/api/admin`.
+Tiada langkah Firebase Authentication, tiada Cloudflare Secrets dan tiada servis tambahan diperlukan. Rules turut menyemak rujukan asas seperti terminal kepada airport, gate/counter/belt kepada terminal, aircraft kepada seat map, flight kepada aircraft dan airport, serta flight operation kepada flight dan airport.
 
-### 1. Prepare the Firebase service account
+Rules ini belum diuji menggunakan Firestore Emulator dalam pakej ini. Jalankan ujian terus terhadap projek hanya selepas menyemak semula Rules yang hendak diterbitkan.
 
-1. Open Google Cloud Console for project `blynsairsystem`.
-2. Create a dedicated service account for the Blyns Airlines admin API.
-3. Grant it the **Cloud Datastore User** role (`roles/datastore.user`).
-4. Create a JSON key for that service account and download it securely.
-5. Do not upload the JSON key into this repository, Cloudflare Pages assets, GitHub, or any browser file.
+## Had keselamatan wajib difahami
 
-The service account is used only by the Pages Function to call the Firestore REST API. It does not create Firebase Auth users or use Firebase Authentication.
+Blueprint menetapkan tiada Firebase Authentication dan tiada backend dipercayai. Oleh itu Firestore tidak dapat membuktikan bahawa browser yang menulis data benar-benar Airline Admin atau Airport Admin. Rules yang disertakan menyemak bentuk/jenis data dan koleksi yang dibenarkan, tetapi akses pada koleksi Phase 2 masih boleh dibuat oleh browser awam. Portal ini hanya untuk simulasi terkawal dengan data rekaan. Jangan simpan maklumat peribadi sebenar, rahsia atau data sensitif. PIN di antara muka bukan perlindungan Firestore. Rekod `staff` termasuk `pinVerifier` dan boleh dibaca oleh client tanpa Auth melalui Rules ini; walaupun bukan PIN asal, ia tetap tidak boleh dianggap rahsia. Gunakan nama dan PIN rekaan sahaja, jangan guna PIN sebenar atau PIN yang digunakan di tempat lain.
 
-### 2. Add Cloudflare Pages variables and secrets
-
-In Cloudflare Pages → your project → Settings → Variables and Secrets, add the following for the Production environment (and Preview too only when you intend to test previews):
-
-| Name | Type | Value |
-|---|---|---|
-| `FIREBASE_PROJECT_ID` | Variable | `blynsairsystem` |
-| `FIREBASE_SERVICE_ACCOUNT_JSON` | Secret | Entire contents of the service-account JSON file |
-| `ADMIN_SHARED_PIN` | Secret | Shared admin access code already agreed for Blyns Airlines |
-| `ADMIN_SESSION_SECRET` | Secret | A long random secret (at least 32 random bytes) |
-
-Example way to generate a session secret:
-
-```bash
-openssl rand -hex 32
-```
-
-If OpenSSL is not installed, Node.js can generate the same kind of secret:
-
-```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
-
-Set the previously agreed Blyns Airlines admin access code as this Cloudflare Secret. Keep it out of `admin-app.js`, HTML, CSS, GitHub and all public files. The browser receives only a short-lived signed session token after the server validates the code. The token expires after eight hours.
-
-### 3. Publish Firestore Rules
-
-Open Firebase Console → Firestore Database → Rules, paste the complete contents of `firestore.rules`, then Publish.
-
-The rules deliberately deny all direct browser read/write access. The Cloudflare Pages Function uses the service account and Google IAM to access Firestore server-side. Never replace these rules with public `allow read, write: if true` rules.
-
-### 4. Deploy and test
-
-After deployment:
-
-1. Open `/airport-admin.html` and enter the admin access code.
-2. Open Airports and select **Generate starter airports**. This creates the internally generated simulation network:
-   - BIA — Blyns International Airport, Kota Kinabalu, Sabah.
-   - BCA — Blyns City Airport, Kuala Lumpur.
-   - BRA — Blyns Regional Airport, Kuching, Sarawak.
-3. Open `/airline-admin.html`.
-4. Create a seat map, aircraft, fare package and flight.
-5. Open Airport Admin, select the origin or destination airport, then open Flight Operations.
-6. Confirm the flight has an origin `departure` operation and destination `arrival` operation. Assign gates/counters/baggage belts and adjust local estimated time/status.
-
-The airport codes above are internal simulation identifiers, not official IATA airport codes.
-
-## Phase 2 modules included
-
-### Airline Admin
-
-- Overview.
-- Fleet & Aircraft: create, edit and delete aircraft records.
-- Seat Configuration: generate a seat-definition layout and link it to an aircraft.
-- Flights & Schedules: create, edit and delete flights, choose aircraft, origin, destination, schedule, status and fare-package references.
-- Fares & Packages: configure fare class, price, baggage allowance model/limits, meals, insurance and included services.
-
-### Airport Admin
-
-- Overview and active-airport selector.
-- Airports: create/edit registry records and generate the initial network.
-- Terminals.
-- Gates.
-- Check-in Counters.
-- Baggage Belts.
-- Flight Operations: read airline-owned flight details; edit only local gate/counter/belt assignments, estimated times and local status.
-- Airport Staff Records: create, edit and delete Staff ID records. Staff PIN is processed server-side with a per-record salt and PBKDF2-SHA256; the plain PIN is not stored or returned to the browser.
-
-## Data model used
-
-This implementation uses these existing Master Blueprint collections only:
+## Koleksi Phase 2 yang digunakan
 
 `airports`, `terminals`, `gates`, `counters`, `baggageBelts`, `aircraft`, `seatMaps`, `flights`, `flightOperations`, `faresPackages`, `staff`.
 
-Other collections in the blueprint remain reserved for their intended later workflow. No collections for bookings, passengers, baggage processing, documents, FIDS or kiosk printing are created by this package.
+Koleksi fasa lain tidak diwujudkan atau diubah oleh pakej ini. Tiada koleksi `routes` baharu; route merupakan pasangan origin/destination dalam `flights`.
 
-## Known setup boundary
+## Modul Airline Admin
 
-The local demo is fully browser-local. Live Firestore operations require the Cloudflare secrets above and the published deny-by-default Firestore rules. This development environment cannot access your Firebase Console or deploy your Cloudflare Pages project, so live credentials and deployment must be completed in your account.
+- Overview.
+- Fleet & Aircraft: create/edit/delete aircraft.
+- Seat Configuration: cabin layout, columns, exit rows, extra-legroom rows dan seat fee; kapasiti seat map disemak terhadap aircraft.
+- Routes & Flights: Flight ID dijana automatik, Flight Number, origin/destination, aircraft assignment, schedule, status, fare/package references, perubahan dan cancellation melalui pengemaskinian flight/status.
+- Fares & Packages: fare class, harga MYR simulasi, baggage allowance individu/shared, meals, insurance dan included services.
+
+## Modul Airport Admin
+
+- Overview dengan pemilih Active Airport.
+- Airport registry dan starter airports dalaman: BIA, BCA, BRA.
+- Terminals, Gates, Check-in Counters dan Baggage Belts.
+- Flight Operations: local gate/counter/belt assignment, estimated departure/arrival dan local operational status.
+- Airport Staff Records: Staff ID, display name, airport ID, active dan PIN verifier. PIN asal tidak disimpan; verifier PBKDF2-SHA256 dijana dalam browser. Staff Portal tidak termasuk.
+
+## Ujian dan perkara yang belum dibuat
+
+Pengesahan yang telah dibuat untuk v0.3:
+- Sintaks JavaScript untuk `admin-app.js`, `firebase.js` dan `firebase-config.js` lulus.
+- Kedua-dua HTML boleh dibaca oleh parser HTML.
+- Mock-browser boot dan render semua halaman Phase 2 lulus (Airline 5 halaman, Airport 8 halaman) dengan Firestore stub kosong; ini menguji render awal setiap halaman sahaja, bukan operasi CRUD Firestore sebenar.
+- Semakan statik menunjukkan tiada Firebase Auth, Worker, Pages Function, Cloud Function, API proxy, service account, fetch endpoint atau koleksi `routes`.
+- Firestore Rules disemak secara statik untuk skema/rujukan asas, tetapi belum diuji menggunakan Firestore Emulator.
+- Firebase live reads/writes dan deployment Cloudflare Pages belum dilakukan dari sesi ini.
