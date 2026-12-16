@@ -1,158 +1,151 @@
-# Blyns Airlines — Airline & Airport Ecosystem
+# Blyns Airlines — Airline & Airport Admin v0.2
 
-**Status:** Deployable first release foundation. The passenger booking, flight administration, airport operations, kiosk, staff counter, boarding and public flight-display flows are implemented and share one Firestore database.
+**Scope:** Phase 2 — Airline & Airport Management only.
 
-This project is a **simulation**. It does not operate real flights, process real payments, issue valid travel documents, or connect to real airline systems.
+This package contains two separate admin pages that share one Firestore database and one backend:
 
-## What's included
+- `airline-admin.html` — Airline Admin.
+- `airport-admin.html` — Airport Admin.
 
-- Passenger website: flight search, simulated purchase, booking reference, ticket ID, seat allocation, my bookings and online check-in.
-- Airline Administration: flight schedule, routes, fleet/aircraft, booking overview and initial sample data.
-- Airport Administration: BIA airport profile, gates, counters, flight resource assignment, baggage records and staff directory.
-- Airport front desk: public self-service kiosk, authenticated check-in counter, baggage desk and boarding validation.
-- Public displays: live departure board, arrival board and gate display for TV/browser screens.
-- Firestore security rules, required composite indexes and a Cloudflare Worker endpoint for kiosk lookup/check-in.
+The project is a **simulation**. It is not a real airline system and does not process real payments or issue valid travel documents.
 
-## 1. Set up Firebase
+## Decisions followed
 
-1. Open [Firebase Console](https://console.firebase.google.com/) and create a project.
-2. Add a **Web App** and copy its Firebase configuration.
-3. In `config.js`, replace all `YOUR_...` values in `firebaseConfig` with the values from Firebase Project Settings.
-4. In Firebase Authentication, enable **Email/Password** sign-in.
-5. Create a Firestore database in **Native mode**.
-6. Add your Cloudflare Pages domain under Authentication → Settings → Authorized domains.
-7. Deploy the security rules and indexes in `firestore.rules` and `firestore.indexes.json` (see below).
+- No Firebase Authentication is used.
+- The admin access code is checked by a Cloudflare Pages Function. It is not embedded in frontend code.
+- Firestore is accessed server-side using a service account held as a Cloudflare secret.
+- Browser access to Firestore is denied by `firestore.rules`.
+- The Firestore collection structure follows the Master Blueprint. No separate `routes` collection is introduced: origin and destination live on `flights`.
+- Airline Admin owns aircraft, seat maps, flights/schedules and fare packages.
+- Airport Admin owns airport registry, terminals, gates, counters, baggage belts, local flight operations and staff records.
+- Creating a flight automatically creates its departure operation at the origin and arrival operation at the destination. Airport Admin can then assign local resources and update local status/times. The selected Active Airport is the context for all airport-owned resources, so terminals, gates, counters, baggage belts and staff records are attached to that airport.
+- Printing, FIDS, passenger booking, Staff Portal and Kiosk are not included in this Phase 2 package.
 
-The Firebase web API key is a public client identifier. Security is enforced by Authentication and Firestore Rules, not by hiding that key. Never place a service-account private key in `config.js` or any frontend file.
-
-### Deploy Firestore rules and indexes
-
-Option A — Firebase Console:
-- Open Firestore Database → Rules, paste `firestore.rules`, and Publish.
-- Create the composite indexes defined in `firestore.indexes.json` under Firestore → Indexes. Firebase may also show a direct create-index link after the first query.
-
-Option B — Firebase CLI (from the project folder):
-
-```bash
-npm install -g firebase-tools
-firebase login
-firebase use --add
-firebase deploy --only firestore:rules,firestore:indexes
-```
-
-`firebase.json` is included for this deployment.
-
-## 2. Create the first Super Admin
-
-Public registration intentionally creates a `passenger` role only. To establish the first administrator safely:
-
-1. Deploy the site and open it.
-2. Register your own account using the passenger registration form.
-3. In Firebase Console → Firestore → `users`, open the document whose ID is your Firebase Authentication UID.
-4. Change `role` from `passenger` to `super_admin`. Keep `active` as boolean `true`; set `airportId` to `BIA`.
-5. Sign out and sign in again so the app reloads the role.
-
-Use the Super Admin account to create separate Airline Admin and Airport Admin accounts. Those users must first register normally; then change their `role` in the same `users/{uid}` collection to `airline_admin` or `airport_admin`. Staff roles are `checkin_staff`, `boarding_staff` and `baggage_staff`; each staff frontend and Firestore permission is limited to its work area.
-
-Role changes are deliberately not available through public forms. Do not grant admin roles to untrusted accounts.
-
-## 3. Initialize the first airport and airline
-
-After signing in as Super Admin:
-
-1. Open **Airport overview** and select **Initialize BIA data**. This creates Blyns International Airport (BIA), starter gates A01/A02/A04, counters C01/C02/C03 and platform settings.
-2. Open **Airline overview** and select **Initialize airline data**. This creates sample aircraft 9M-BYA, route BIA–KUL and a sample flight BL101.
-3. Open Airport → Flight Operations and assign a gate and baggage carousel to BL101 if needed.
-4. Open Passenger Website in a separate browser tab and test the flight booking flow.
-
-The default airport profile is `Blyns International Airport`, simulated internal code `BIA` (not an official IATA code), city `Kota Kinabalu`, Malaysia. You can change its editable details in `config.js` before deployment.
-
-## 4. Deploy to Cloudflare Pages
-
-This is a static frontend using browser ES modules, so no bundler is required.
-
-1. Create a GitHub repository, for example `blyns-airlines`.
-2. Upload the project files and folders to the repository root. Keep `index.html`, `config.js`, `styles.css`, `js/`, `assets/` and `worker/` in their current relative positions.
-3. In Cloudflare → Workers & Pages → Create → Pages → Connect to Git.
-4. Select the repository. Use **no build command** and set the output directory to `.` (repository root).
-5. Deploy, then update Firebase Authentication → Authorized domains with the deployed `*.pages.dev` domain.
-
-You can also test locally with a static server (for example, VS Code Live Server). Do not open `index.html` directly as a `file://` URL; ES modules and Firebase require an HTTP origin.
-
-## 5. Deploy the airport kiosk Worker
-
-The public kiosk must not query all bookings directly from the browser. It calls a small Cloudflare Worker that checks the exact booking-reference + ticket-ID pair and returns only fields needed for check-in.
-
-1. In Google Cloud Console, select the same Firebase project and create a service account dedicated to the kiosk Worker.
-2. Grant it the minimum Firestore access needed to read and update bookings/flights and create baggage records (for a simple first setup, the **Cloud Datastore User** role is commonly used; review and reduce permissions before any public production use).
-3. Create a JSON key for that service account. Keep it private; never commit it to GitHub.
-4. Install Wrangler and deploy the Worker from the `worker` folder:
-
-```bash
-npm install -g wrangler
-wrangler login
-cd worker
-wrangler secret put SERVICE_ACCOUNT_JSON
-# Paste the complete service-account JSON when prompted.
-wrangler deploy
-```
-
-5. In `worker/wrangler.toml`, set `ALLOWED_ORIGIN` to your exact Cloudflare Pages origin, for example `https://blyns-airlines.pages.dev`, then deploy again.
-6. Copy the deployed Worker URL into `workerEndpoint` in the root `config.js`, for example `https://blyns-airlines-kiosk.<account>.workers.dev`.
-7. Commit and redeploy the Pages frontend.
-
-Worker endpoints:
-- `POST /api/kiosk/lookup` — verifies booking reference + ticket ID and returns minimal booking data.
-- `POST /api/kiosk/checkin` — marks the passenger checked in and creates baggage-tag records.
-
-Before opening a kiosk to the public, enable Cloudflare rate limiting/WAF rules for `/api/kiosk/*`. Booking reference and ticket ID are private ticket credentials; do not print or share them publicly.
-
-## 6. Useful screen URLs
-
-Replace the host with your deployed Pages domain:
+## Files
 
 ```text
-Passenger website:  /
-Airline Admin:      /#/airline
-Airport Admin:      /#/airport-admin
-Kiosk:              /#/airport/kiosk
-Check-in counter:   /#/airport/counter
-Boarding station:   /#/airport/boarding
-Departures TV:      /?airport=BIA#/airport/departures
-Arrivals TV:        /?airport=BIA#/airport/arrivals
-Gate A04 TV:        /?gate=A04#/airport/gate
-```
-
-For boarding, counter and staff baggage screens, sign in using an account with the appropriate airport staff role. Public flight boards and the kiosk are intended to run without a passenger login.
-
-## 7. Printing and scanning notes
-
-- Boarding-pass and baggage-tag printing use the browser's print dialog. A normal printer is sufficient for initial testing.
-- Baggage labels are simulation labels, not IATA-compliant or airline-usable tags.
-- QR codes are generated in the browser. Boarding camera scanning uses the browser's `BarcodeDetector` API where supported; manual booking/ticket lookup remains available as a fallback.
-- The kiosk Worker is required for public kiosk lookup. Without it, the kiosk interface appears but lookup is intentionally unavailable.
-
-## 8. Current scope and next enhancements
-
-This release has the core connected workflow and management surfaces. It is not yet a certified airport or airline platform. Suggested next iterations include visual seat maps, multi-passenger bookings, fare rules, cancellations/refunds, richer aircraft cabin layouts, crew rosters, baggage scales, kiosk device registration, staff audit logs, downloadable PDF tickets, real-time flight-tracker animation and deeper reports.
-
-## Project structure
-
-```text
-blyns-airlines/
-├── index.html
-├── config.js
-├── styles.css
-├── firebase.json
+Blyns_Airlines_Admin_Phase2_v0.2/
+├── airline-admin.html
+├── airport-admin.html
 ├── firestore.rules
-├── firestore.indexes.json
-├── _headers
-├── _redirects
+├── README.md
+├── CHANGELOG.md
+├── PHASE-TRACKER.md
 ├── assets/
-├── js/
-│   ├── app.js
-│   └── firebase.js
-└── worker/
-    ├── index.js
-    └── wrangler.toml
+│   ├── css/admin.css
+│   └── js/
+│       ├── admin-app.js
+│       └── firebase-config.js
+└── functions/
+    └── api/admin.js
 ```
+
+## Local preview (no Firebase required)
+
+1. Open a terminal in this folder.
+2. Run a local static server:
+
+   ```bash
+   python -m http.server 8000
+   ```
+
+3. Open either page:
+   - `http://localhost:8000/airline-admin.html`
+   - `http://localhost:8000/airport-admin.html`
+4. Select **Explore local demo**.
+
+The demo seeds sample airports, an aircraft, a seat map, a fare package and a sample flight. Demo changes are stored in this browser's local storage only. They are not written to Firebase.
+
+## Cloudflare Pages deployment
+
+Deploy this folder as the root of one Cloudflare Pages project. No build command is required; the output directory is `.`. Keep the `functions/` directory at the project root so Cloudflare Pages deploys `/api/admin`.
+
+### 1. Prepare the Firebase service account
+
+1. Open Google Cloud Console for project `blynsairsystem`.
+2. Create a dedicated service account for the Blyns Airlines admin API.
+3. Grant it the **Cloud Datastore User** role (`roles/datastore.user`).
+4. Create a JSON key for that service account and download it securely.
+5. Do not upload the JSON key into this repository, Cloudflare Pages assets, GitHub, or any browser file.
+
+The service account is used only by the Pages Function to call the Firestore REST API. It does not create Firebase Auth users or use Firebase Authentication.
+
+### 2. Add Cloudflare Pages variables and secrets
+
+In Cloudflare Pages → your project → Settings → Variables and Secrets, add the following for the Production environment (and Preview too only when you intend to test previews):
+
+| Name | Type | Value |
+|---|---|---|
+| `FIREBASE_PROJECT_ID` | Variable | `blynsairsystem` |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Secret | Entire contents of the service-account JSON file |
+| `ADMIN_SHARED_PIN` | Secret | Shared admin access code already agreed for Blyns Airlines |
+| `ADMIN_SESSION_SECRET` | Secret | A long random secret (at least 32 random bytes) |
+
+Example way to generate a session secret:
+
+```bash
+openssl rand -hex 32
+```
+
+If OpenSSL is not installed, Node.js can generate the same kind of secret:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Set the previously agreed Blyns Airlines admin access code as this Cloudflare Secret. Keep it out of `admin-app.js`, HTML, CSS, GitHub and all public files. The browser receives only a short-lived signed session token after the server validates the code. The token expires after eight hours.
+
+### 3. Publish Firestore Rules
+
+Open Firebase Console → Firestore Database → Rules, paste the complete contents of `firestore.rules`, then Publish.
+
+The rules deliberately deny all direct browser read/write access. The Cloudflare Pages Function uses the service account and Google IAM to access Firestore server-side. Never replace these rules with public `allow read, write: if true` rules.
+
+### 4. Deploy and test
+
+After deployment:
+
+1. Open `/airport-admin.html` and enter the admin access code.
+2. Open Airports and select **Generate starter airports**. This creates the internally generated simulation network:
+   - BIA — Blyns International Airport, Kota Kinabalu, Sabah.
+   - BCA — Blyns City Airport, Kuala Lumpur.
+   - BRA — Blyns Regional Airport, Kuching, Sarawak.
+3. Open `/airline-admin.html`.
+4. Create a seat map, aircraft, fare package and flight.
+5. Open Airport Admin, select the origin or destination airport, then open Flight Operations.
+6. Confirm the flight has an origin `departure` operation and destination `arrival` operation. Assign gates/counters/baggage belts and adjust local estimated time/status.
+
+The airport codes above are internal simulation identifiers, not official IATA airport codes.
+
+## Phase 2 modules included
+
+### Airline Admin
+
+- Overview.
+- Fleet & Aircraft: create, edit and delete aircraft records.
+- Seat Configuration: generate a seat-definition layout and link it to an aircraft.
+- Flights & Schedules: create, edit and delete flights, choose aircraft, origin, destination, schedule, status and fare-package references.
+- Fares & Packages: configure fare class, price, baggage allowance model/limits, meals, insurance and included services.
+
+### Airport Admin
+
+- Overview and active-airport selector.
+- Airports: create/edit registry records and generate the initial network.
+- Terminals.
+- Gates.
+- Check-in Counters.
+- Baggage Belts.
+- Flight Operations: read airline-owned flight details; edit only local gate/counter/belt assignments, estimated times and local status.
+- Airport Staff Records: create, edit and delete Staff ID records. Staff PIN is processed server-side with a per-record salt and PBKDF2-SHA256; the plain PIN is not stored or returned to the browser.
+
+## Data model used
+
+This implementation uses these existing Master Blueprint collections only:
+
+`airports`, `terminals`, `gates`, `counters`, `baggageBelts`, `aircraft`, `seatMaps`, `flights`, `flightOperations`, `faresPackages`, `staff`.
+
+Other collections in the blueprint remain reserved for their intended later workflow. No collections for bookings, passengers, baggage processing, documents, FIDS or kiosk printing are created by this package.
+
+## Known setup boundary
+
+The local demo is fully browser-local. Live Firestore operations require the Cloudflare secrets above and the published deny-by-default Firestore rules. This development environment cannot access your Firebase Console or deploy your Cloudflare Pages project, so live credentials and deployment must be completed in your account.
