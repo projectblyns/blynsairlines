@@ -1,46 +1,39 @@
 # CHANGELOG — Blyns Airlines Admin
 
-## v0.3 — 16 December 2026
+## v0.4 — 17 Disember 2026
 
-### Sebab revisi
-Pakej v0.2 menggunakan Cloudflare Pages Function, service account, shared admin PIN dan Firestore REST proxy. Semua itu bercanggah dengan arahan wajib Direct Firebase dalam Master Blueprint v1.2.
+**Asas revisi:** Master Blueprint v1.3. Fokus Phase 2 sahaja: Airline Admin dan Airport Admin untuk sistem tertutup komuniti kecil.
 
-### Fail berubah
-- `airline-admin.html` — entry point statik untuk Airline Admin; memuatkan modul kongsi.
-- `airport-admin.html` — entry point statik untuk Airport Admin; memuatkan modul kongsi.
-- `assets/css/admin.css` — gunakan system font stack tanpa provider font luar.
-- `assets/js/firebase-config.js` — konfigurasi rasmi v1.2.
-- `assets/js/firebase.js` — initialize Firebase app dan Firestore terus dalam browser.
-- `assets/js/admin-app.js` — buang login PIN, token session, fetch API, demo local-storage dan panggilan server; semua CRUD terus melalui Firebase Web SDK. Pulihkan deklarasi `NAV` dan `MODULES` yang tertinggal dalam skrip revisi awal; tukar helper `apiRequest` kepada `queryCollection`; semak keunikan Flight Number ketika cipta/edit; status operasi tempatan dipisahkan daripada status penerbangan Airline; buang tindakan delete pada flight supaya cancellation dibuat melalui status.
-- `firestore.rules` — tambah semakan rujukan asas menggunakan `existsAfter/getAfter` untuk terminal-airport, gate/counter/belt-terminal, aircraft-seatMap, flight-aircraft/airport dan flightOperation-flight/airport/resource.
-- `firestore.rules` — benarkan bacaan dan write Phase 2 dengan validasi bentuk dokumen; koleksi fasa lain kekal denied.
-- `README.md` — arahan setup tanpa perkhidmatan perantara.
-- `PHASE-TRACKER.md` — status revisi terkini.
+### Perubahan
+- Menambah satu shared PIN page pada kedua-dua portal.
+- PIN dibaca terus daripada Firestore `adminAccess/shared` melalui Firebase Web SDK.
+- Tiada Firebase Authentication atau servis perantara.
+- Sesi dikekalkan melalui `localStorage` pada origin yang sama; logout memadam sesi dan menyegerakkan logout ke tab lain.
+- Menambah butang Log out pada kedua-dua portal.
+- Mengaktifkan tindakan delete bagi Flight dan Airport Flight Operations.
+- Delete untuk flight membersihkan operasi berkaitan; delete aircraft membersihkan seat map, flights dan operations yang bergantung padanya; delete airport/terminal/resource membersihkan rekod turunan mengikut pemilikan.
+- Firestore Rules membenarkan `get` pada `adminAccess/shared` sahaja; perubahan PIN dibuat oleh pemilik melalui Firebase Console.
+- README, Phase Tracker dan panduan setup dikemas kini.
 
-### Perubahan tingkah laku
-- Portal terus terbuka melalui halaman Admin masing-masing; tiada login/Auth/PIN.
-- Firestore query untuk Airport Admin ditapis oleh `airportId`; penerbangan berkaitan diambil menggunakan `flightId` individu.
-- Flight create/update menggunakan batch untuk mengekalkan linked departure/arrival operations.
-- Flight tidak menyediakan tindakan delete; pembatalan dibuat dengan menukar status kepada `cancelled`.
-- Schedule change menyegarkan estimated local time hanya apabila nilainya masih ikut jadual asal; nilai tempatan yang telah diubah dikekalkan.
-- Seat map dijana berdasarkan model dan capacity aircraft; link aircraft ↔ seatMap disegerakkan.
-- Penghapusan rekod asas disekat apabila rekod tersebut masih dirujuk oleh rekod lain.
-- Airport Flight Operations memaparkan status penerbangan milik Airline secara berasingan daripada local status, serta gate, counter, baggage belt dan estimated time.
-- Staff PIN tidak disimpan secara plain text; browser menghasilkan PBKDF2-SHA256 verifier. Ini bukan autentikasi atau perlindungan database.
-- Route kekal sebagai data origin/destination pada `flights`; tiada koleksi baru.
+### Kekal
+- Firebase project dan konfigurasi rasmi `blynsairsystem`.
+- Direct Firebase Web SDK.
+- No Auth, no Worker/Pages Function/Cloud Function/API proxy/server perantara.
+- Firestore schema blueprint dikekalkan; hanya satu dokumen konfigurasi `adminAccess/shared` ditambah atas permintaan pemilik.
+- Airline/Airport data authority kekal berasingan.
+- Tiada Passenger Website, FIDS, Staff Portal, Kiosk, printing atau modul fasa lain.
 
-### Kesan pada data/portal lain
-Tiada perubahan nama koleksi atau hubungan ID blueprint. Koleksi later-phase tidak ditulis. Airport Admin dan Airline Admin masih dua kuasa berasingan pada UI/logik.
+### Pengesahan
+- Sintaks JavaScript: lulus `node --check`.
+- Kedua-dua dokumen HTML: lulus parsing.
+- Ujian UI browser menggunakan Firestore mock: PIN page kedua-dua portal, PIN salah/betul, navigasi halaman Phase 2 dan logout lulus tanpa ralat runtime.
+- Semakan statik terhadap tindakan create/edit/delete dan cleanup berkaitan dibuat; operasi CRUD belum diuji terhadap Firestore sebenar.
+- Firestore Emulator / Firebase live / Cloudflare deploy: belum dilaksanakan.
 
-### Status ujian
-- [x] Syntax JavaScript (`admin-app.js`, `firebase.js`, `firebase-config.js`).
-- [x] HTML parsing (`airline-admin.html`, `airport-admin.html`).
-- [x] CSS parsing (`admin.css`).
-- [x] Mock-browser boot dan render semua halaman Phase 2 (Airline 5 halaman, Airport 8 halaman) dengan Firestore stub kosong; ini bukan ujian CRUD/live.
-- [x] Mock Firestore data-flow test: reciprocal aircraft-seatMap links, dua flightOperations bagi setiap flight, schedule update mengekalkan local estimates yang telah diubah Airport, route change memindahkan arrival operation ke destinasi baharu, referenced-aircraft delete guard dan salted PBKDF2-SHA256 staff PIN verifier. Ujian ini mengesahkan logik aplikasi menggunakan fake store, bukan Firebase sebenar.
-- [x] Static scan: tiada Firebase Auth, fetch endpoint, Worker, Pages Function, Cloud Function, service account atau REST proxy.
-- [x] Static review Firestore Rules untuk collection dan reference checks.
-- [ ] Firestore Rules Emulator validation — belum dilakukan.
-- [ ] Firebase live reads/writes — belum dilakukan.
-- [ ] Cloudflare Pages deployment — belum dilakukan.
-- [ ] Owner acceptance — belum diperoleh.
+## v0.3
+- Dua portal Admin dengan CRUD Phase 2, Direct Firebase SDK dan Firestore Rules.
+- Tiada login page.
+- Tidak diluluskan selepas arahan baharu menambah satu shared Admin PIN.
+
+## v0.2
+- Menggunakan Cloudflare Pages Function perantara; bercanggah dengan Blueprint v1.2 dan tidak diluluskan untuk deployment.

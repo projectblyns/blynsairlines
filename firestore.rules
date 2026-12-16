@@ -204,6 +204,13 @@ service cloud.firestore {
       allow delete: if true;
     }
 
+    // Shared private-community Admin PIN. The browser may read this one document to unlock
+    // the two portals; writes are made manually by the project owner in Firebase Console.
+    match /adminAccess/{id} {
+      allow get: if id == "shared";
+      allow list, create, update, delete: if false;
+    }
+
     // Later-phase collections remain untouched and inaccessible from this package.
     match /{document=**} {
       allow read, write: if false;

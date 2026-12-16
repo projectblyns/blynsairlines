@@ -27,6 +27,7 @@ const portalKey = document.body.dataset.portal === "airport" ? "airport" : "airl
 const isAirline = portalKey === "airline";
 const portalTitle = isAirline ? "Airline Admin" : "Airport Admin";
 const MAX_ROWS = 250;
+const ADMIN_SESSION_KEY = "blyns-admin-pin-session-v1";
 const ALLOWED_COLLECTIONS = new Set([
   "airports", "terminals", "gates", "counters", "baggageBelts",
   "aircraft", "seatMaps", "flights", "flightOperations", "faresPackages", "staff"
@@ -249,53 +250,126 @@ async function saveRecord(collectionName, id, data) {
   await setDoc(doc(db, collectionName, id), cleanFirestoreData(data), { merge: true });
 }
 
+async function commitDeletes(references) {
+  const refs = references.filter(Boolean);
+  for (let offset = 0; offset < refs.length; offset += 450) {
+    const batch = writeBatch(db);
+    refs.slice(offset, offset + 450).forEach(reference => batch.delete(reference));
+    await batch.commit();
+  }
+}
+
+async function updateOperationsForDeletedResources(airportId, { gateIds = [], counterIds = [], beltIds = [] } = {}) {
+  const operations = await queryCollection("flightOperations", { field: "airportId", value: airportId, limit: MAX_ROWS });
+  const batch = writeBatch(db);
+  let changes = 0;
+  for (const operation of operations) {
+    const patch = {};
+    if (gateIds.includes(operation.gateId)) patch.gateId = "";
+    if (beltIds.includes(operation.beltId)) patch.beltId = "";
+    if (Array.isArray(operation.counterIds) && counterIds.some(id => operation.counterIds.includes(id))) {
+      patch.counterIds = operation.counterIds.filter(id => !counterIds.includes(id));
+    }
+    if (Object.keys(patch).length) {
+      batch.update(doc(db, "flightOperations", operation.id), patch);
+      changes++;
+    }
+  }
+  if (changes) await batch.commit();
+  return changes;
+}
+
 async function removeRecord(collectionName, id) {
   assertCollection(collectionName);
+  const docRef = doc(db, collectionName, id);
+  const deleteRefs = [docRef];
+
+  if (collectionName === "flights") {
+    const operations = await getDocs(query(collection(db, "flightOperations"), where("flightId", "==", id), limit(MAX_ROWS)));
+    operations.docs.forEach(row => deleteRefs.push(row.ref));
+  }
+
   if (collectionName === "aircraft") {
+    // Airline-owned aircraft deletion also removes its seat map, flights and generated airport operations.
     const [maps, flights] = await Promise.all([
-      getDocs(query(collection(db, "seatMaps"), where("aircraftId", "==", id), limit(1))),
-      getDocs(query(collection(db, "flights"), where("aircraftId", "==", id), limit(1)))
+      getDocs(query(collection(db, "seatMaps"), where("aircraftId", "==", id), limit(MAX_ROWS))),
+      getDocs(query(collection(db, "flights"), where("aircraftId", "==", id), limit(MAX_ROWS)))
     ]);
-    if (!maps.empty || !flights.empty) throw new Error("Aircraft masih digunakan oleh seat map atau penerbangan. Nyahpaut rekod berkaitan dahulu.");
+    maps.docs.forEach(row => deleteRefs.push(row.ref));
+    for (const flight of flights.docs) {
+      deleteRefs.push(flight.ref);
+      const operations = await getDocs(query(collection(db, "flightOperations"), where("flightId", "==", flight.id), limit(10)));
+      operations.docs.forEach(row => deleteRefs.push(row.ref));
+    }
   }
+
   if (collectionName === "seatMaps") {
-    const aircraft = await getDocs(query(collection(db, "aircraft"), where("seatMapId", "==", id), limit(1)));
-    if (!aircraft.empty) throw new Error("Seat map masih dipautkan kepada aircraft. Nyahpaut dahulu.");
+    const aircraft = await getDocs(query(collection(db, "aircraft"), where("seatMapId", "==", id), limit(MAX_ROWS)));
+    if (!aircraft.empty) {
+      const batch = writeBatch(db);
+      aircraft.docs.forEach(row => batch.update(row.ref, { seatMapId: "" }));
+      await batch.commit();
+    }
   }
-  if (collectionName === "terminals") {
-    const [gates, counters, belts] = await Promise.all([
-      getDocs(query(collection(db, "gates"), where("terminalId", "==", id), limit(1))),
-      getDocs(query(collection(db, "counters"), where("terminalId", "==", id), limit(1))),
-      getDocs(query(collection(db, "baggageBelts"), where("terminalId", "==", id), limit(1)))
-    ]);
-    if (![gates, counters, belts].every(result => result.empty)) throw new Error("Terminal masih mempunyai gate, counter atau baggage belt.");
-  }
-  if (collectionName === "gates") {
-    const operations = await getDocs(query(collection(db, "flightOperations"), where("gateId", "==", id), limit(1)));
-    if (!operations.empty) throw new Error("Gate masih digunakan oleh flight operation.");
-  }
-  if (collectionName === "counters") {
-    const operations = await getDocs(query(collection(db, "flightOperations"), where("counterIds", "array-contains", id), limit(1)));
-    if (!operations.empty) throw new Error("Counter masih digunakan oleh flight operation.");
-  }
-  if (collectionName === "baggageBelts") {
-    const operations = await getDocs(query(collection(db, "flightOperations"), where("beltId", "==", id), limit(1)));
-    if (!operations.empty) throw new Error("Baggage belt masih digunakan oleh flight operation.");
-  }
+
   if (collectionName === "faresPackages") {
-    const flights = await getDocs(query(collection(db, "flights"), where("farePackageIds", "array-contains", id), limit(1)));
-    if (!flights.empty) throw new Error("Fare package masih digunakan oleh penerbangan.");
+    const flights = await getDocs(query(collection(db, "flights"), where("farePackageIds", "array-contains", id), limit(MAX_ROWS)));
+    if (!flights.empty) {
+      const batch = writeBatch(db);
+      flights.docs.forEach(row => {
+        const remaining = (row.data().farePackageIds || []).filter(packageId => packageId !== id);
+        batch.update(row.ref, { farePackageIds: remaining });
+      });
+      await batch.commit();
+    }
   }
+
   if (collectionName === "airports") {
-    const related = await Promise.all([
-      getDocs(query(collection(db, "terminals"), where("airportId", "==", id), limit(1))),
-      getDocs(query(collection(db, "flightOperations"), where("airportId", "==", id), limit(1))),
+    // Airport Admin cannot delete an airport still used as an origin/destination by an Airline-owned flight.
+    const [originFlights, destinationFlights] = await Promise.all([
       getDocs(query(collection(db, "flights"), where("originAirportId", "==", id), limit(1))),
       getDocs(query(collection(db, "flights"), where("destinationAirportId", "==", id), limit(1)))
     ]);
-    if (related.some(result => !result.empty)) throw new Error("Airport masih dirujuk oleh terminal, flight operations atau penerbangan.");
+    if (!originFlights.empty || !destinationFlights.empty) {
+      throw new Error("Airport ini masih digunakan oleh penerbangan. Padam atau pindahkan penerbangan melalui Airline Admin dahulu.");
+    }
+    const [terminals, gates, counters, belts, operations, staff] = await Promise.all([
+      getDocs(query(collection(db, "terminals"), where("airportId", "==", id), limit(MAX_ROWS))),
+      getDocs(query(collection(db, "gates"), where("airportId", "==", id), limit(MAX_ROWS))),
+      getDocs(query(collection(db, "counters"), where("airportId", "==", id), limit(MAX_ROWS))),
+      getDocs(query(collection(db, "baggageBelts"), where("airportId", "==", id), limit(MAX_ROWS))),
+      getDocs(query(collection(db, "flightOperations"), where("airportId", "==", id), limit(MAX_ROWS))),
+      getDocs(query(collection(db, "staff"), where("airportId", "==", id), limit(MAX_ROWS)))
+    ]);
+    [terminals, gates, counters, belts, operations, staff].forEach(snapshot => snapshot.docs.forEach(row => deleteRefs.push(row.ref)));
   }
-  await deleteDoc(doc(db, collectionName, id));
+
+  if (collectionName === "terminals") {
+    const [gates, counters, belts] = await Promise.all([
+      getDocs(query(collection(db, "gates"), where("terminalId", "==", id), limit(MAX_ROWS))),
+      getDocs(query(collection(db, "counters"), where("terminalId", "==", id), limit(MAX_ROWS))),
+      getDocs(query(collection(db, "baggageBelts"), where("terminalId", "==", id), limit(MAX_ROWS)))
+    ]);
+    const airportId = (state.cache.terminals || []).find(row => row.id === id)?.airportId;
+    const gateIds = gates.docs.map(row => row.id);
+    const counterIds = counters.docs.map(row => row.id);
+    const beltIds = belts.docs.map(row => row.id);
+    if (airportId) await updateOperationsForDeletedResources(airportId, { gateIds, counterIds, beltIds });
+    [gates, counters, belts].forEach(snapshot => snapshot.docs.forEach(row => deleteRefs.push(row.ref)));
+  }
+
+  if (["gates", "counters", "baggageBelts"].includes(collectionName)) {
+    const resource = state.cache[collectionName]?.find(row => row.id === id);
+    if (resource?.airportId) {
+      await updateOperationsForDeletedResources(resource.airportId, {
+        gateIds: collectionName === "gates" ? [id] : [],
+        counterIds: collectionName === "counters" ? [id] : [],
+        beltIds: collectionName === "baggageBelts" ? [id] : []
+      });
+    }
+  }
+
+  await commitDeletes(deleteRefs);
 }
 
 async function hashStaffPin(pin) {
@@ -374,6 +448,80 @@ async function pageData(page) {
   return state.cache;
 }
 
+function hasAdminSession() {
+  try { return localStorage.getItem(ADMIN_SESSION_KEY) === "unlocked"; }
+  catch { return false; }
+}
+
+function renderAccess(message = "") {
+  const title = isAirline ? "Airline Admin" : "Airport Admin";
+  const portalLabel = isAirline ? "AIRLINE CONTROL CENTRE" : "AIRPORT OPERATIONS CENTRE";
+  $("#app").innerHTML = `
+    <div class="access-screen">
+      <section class="access-story">
+        <div class="brand"><div class="brand-mark small">B</div><div>Blyns Airlines<div class="brand-sub">Private community workspace</div></div></div>
+        <div class="story-copy"><div class="eyebrow">${portalLabel}</div><h1>Welcome to your operations workspace.</h1><p>Ruang pentadbiran persendirian untuk komuniti kecil Blyns. Masukkan PIN bersama untuk membuka portal ini.</p></div>
+        <div class="access-foot">Blyns Airlines · Project Blyns · Community simulation</div>
+      </section>
+      <section class="access-panel">
+        <div class="access-card">
+          <div class="eyebrow">ADMIN ACCESS</div>
+          <h2>Enter access PIN</h2>
+          <p>Gunakan PIN Admin yang telah disediakan dalam Firestore. Sesi browser akan kekal sehingga anda log keluar.</p>
+          <form id="admin-access-form">
+            <div class="field"><label for="admin-pin">Shared Admin PIN</label><input id="admin-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,12}" minlength="4" maxlength="12" autocomplete="off" placeholder="Enter PIN" required autofocus></div>
+            <div class="error-line" id="access-error" role="alert">${esc(message)}</div>
+            <button class="btn btn-primary btn-block" type="submit">Unlock ${title}</button>
+          </form>
+          <div class="access-note"><span>ⓘ</span><span>One shared PIN is used by both Admin portals. Browser session stays active until Log out is selected.</span></div>
+        </div>
+      </section>
+    </div>`;
+
+  $("#admin-access-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const pinInput = $("#admin-pin");
+    const errorNode = $("#access-error");
+    const submit = form.querySelector('button[type="submit"]');
+    const enteredPin = String(pinInput.value || "").trim();
+    if (!/^\d{4,12}$/.test(enteredPin)) {
+      errorNode.textContent = "PIN mesti mengandungi 4 hingga 12 digit.";
+      pinInput.focus();
+      return;
+    }
+    submit.disabled = true;
+    submit.textContent = "Checking PIN…";
+    errorNode.textContent = "";
+    try {
+      const accessSnapshot = await getDoc(doc(db, "adminAccess", "shared"));
+      if (!accessSnapshot.exists()) {
+        throw new Error('PIN belum disediakan. Cipta dokumen adminAccess/shared dengan medan "pin" (String) dalam Firestore.');
+      }
+      const accessData = accessSnapshot.data();
+      const storedPin = typeof accessData.pin === "string" ? accessData.pin : "";
+      if (!storedPin) throw new Error('Medan "pin" dalam adminAccess/shared belum diisi sebagai String.');
+      if (enteredPin !== storedPin) throw new Error("PIN tidak tepat. Cuba lagi.");
+      localStorage.setItem(ADMIN_SESSION_KEY, "unlocked");
+      state.page = "overview";
+      await renderWorkspace();
+    } catch (error) {
+      errorNode.textContent = error.message || "Tidak dapat mengesahkan PIN. Semak sambungan Firestore.";
+      pinInput.value = "";
+      pinInput.focus();
+      submit.disabled = false;
+      submit.textContent = `Unlock ${title}`;
+    }
+  });
+}
+
+function logoutAdmin() {
+  try { localStorage.removeItem(ADMIN_SESSION_KEY); } catch {}
+  closeModal();
+  state.page = "overview";
+  renderAccess("Anda telah log keluar.");
+}
+
 async function renderWorkspace() {
   const title = isAirline ? "Airline Control Centre" : "Airport Operations Centre";
   const navHtml = NAV.map(group => `<div class="nav-caption">${group.group}</div><div class="nav-list">${group.items.map(([key, label, icon]) => `<button class="nav-item ${state.page === key ? "active" : ""}" data-nav="${key}"><span class="nav-icon">${icon}</span>${label}</button>`).join("")}</div>`).join("");
@@ -391,7 +539,7 @@ async function renderWorkspace() {
       <section class="main-area">
         <header class="topbar">
           <div style="display:flex;align-items:center;gap:12px"><button class="btn btn-soft btn-sm mobile-menu" data-action="menu">☰</button><div class="crumb">Blyns Airlines <span> / </span> <strong>${portalTitle}</strong></div></div>
-          <div class="top-actions"><div class="date-chip">${new Intl.DateTimeFormat("ms-MY", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date())}</div><div class="profile-chip"><div class="avatar">${isAirline ? "AL" : "AP"}</div><div><strong>${portalTitle}</strong><span>Admin workspace</span></div></div></div>
+          <div class="top-actions"><div class="date-chip">${new Intl.DateTimeFormat("ms-MY", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date())}</div><div class="profile-chip"><div class="avatar">${isAirline ? "AL" : "AP"}</div><div><strong>${portalTitle}</strong><span>Admin workspace</span></div></div><button class="btn btn-ghost btn-sm" data-action="logout">Log out</button></div>
         </header>
         <main class="content" id="content"><div class="status-banner">Memuatkan data operasi…</div></main>
       </section>
@@ -481,7 +629,7 @@ function seatmapTable(rows) {
 }
 function flightTable(rows) {
   const airports = state.cache.airports || [], aircraft = state.cache.aircraft || [];
-  const body = rows.map(row => `<tr data-search="${esc(`${row.flightNumber} ${row.flightId} ${row.originAirportId} ${row.destinationAirportId}`.toLowerCase())}"><td><strong>${esc(row.flightNumber)}</strong><span class="table-secondary">${esc(row.flightId || row.id)}</span></td><td><strong>${esc(airportCode(row.originAirportId, airports))} → ${esc(airportCode(row.destinationAirportId, airports))}</strong><span class="table-secondary">${esc(row.originAirportId)} / ${esc(row.destinationAirportId)}</span></td><td>${dateLabel(row.scheduledDeparture)}<span class="table-secondary">Arrival: ${dateLabel(row.scheduledArrival)}</span></td><td>${esc(aircraft.find(a => (a.aircraftId || a.id) === row.aircraftId)?.registration || row.aircraftId || "—")}</td><td>${pill(row.status)}</td><td>${actions(row.id, false)}</td></tr>`).join("");
+  const body = rows.map(row => `<tr data-search="${esc(`${row.flightNumber} ${row.flightId} ${row.originAirportId} ${row.destinationAirportId}`.toLowerCase())}"><td><strong>${esc(row.flightNumber)}</strong><span class="table-secondary">${esc(row.flightId || row.id)}</span></td><td><strong>${esc(airportCode(row.originAirportId, airports))} → ${esc(airportCode(row.destinationAirportId, airports))}</strong><span class="table-secondary">${esc(row.originAirportId)} / ${esc(row.destinationAirportId)}</span></td><td>${dateLabel(row.scheduledDeparture)}<span class="table-secondary">Arrival: ${dateLabel(row.scheduledArrival)}</span></td><td>${esc(aircraft.find(a => (a.aircraftId || a.id) === row.aircraftId)?.registration || row.aircraftId || "—")}</td><td>${pill(row.status)}</td><td>${actions(row.id, true)}</td></tr>`).join("");
   return tableShell(rows, "No flights scheduled", body, ["Flight", "Route", "Schedule", "Aircraft", "Status"]);
 }
 function packageTable(rows) {
@@ -504,7 +652,7 @@ function operationTable(rows) {
   const belts = state.cache.baggageBelts || [];
   const body = rows.map(row => {
     const counterLabels = (row.counterIds || []).map(id => resourceCode(id, counters)).filter(Boolean).join(", ") || "—";
-    return `<tr data-search="${esc(`${flightNumber(row.flightId, flights)} ${row.operationType} ${row.status} ${flightStatus(row.flightId, flights)}`.toLowerCase())}"><td><strong>${esc(flightNumber(row.flightId, flights))}</strong><span class="table-secondary">${esc(row.flightId)}</span></td><td>${pill(row.operationType)}</td><td>${pill(flightStatus(row.flightId, flights))}</td><td>${esc(resourceCode(row.gateId, gates) || "Not assigned")}</td><td>${esc(counterLabels)}</td><td>${esc(resourceCode(row.beltId, belts) || "Not assigned")}</td><td>${row.operationType === "departure" ? dateLabel(row.estimatedDeparture) : dateLabel(row.estimatedArrival)}</td><td>${pill(row.status)}</td><td>${actions(row.id, false)}</td></tr>`;
+    return `<tr data-search="${esc(`${flightNumber(row.flightId, flights)} ${row.operationType} ${row.status} ${flightStatus(row.flightId, flights)}`.toLowerCase())}"><td><strong>${esc(flightNumber(row.flightId, flights))}</strong><span class="table-secondary">${esc(row.flightId)}</span></td><td>${pill(row.operationType)}</td><td>${pill(flightStatus(row.flightId, flights))}</td><td>${esc(resourceCode(row.gateId, gates) || "Not assigned")}</td><td>${esc(counterLabels)}</td><td>${esc(resourceCode(row.beltId, belts) || "Not assigned")}</td><td>${row.operationType === "departure" ? dateLabel(row.estimatedDeparture) : dateLabel(row.estimatedArrival)}</td><td>${pill(row.status)}</td><td>${actions(row.id, true)}</td></tr>`;
   }).join("");
   return tableShell(rows, "No flight operations", body, ["Flight", "Operation", "Flight status", "Gate", "Check-in counters", "Baggage belt", "Estimated time", "Local status"]);
 }
@@ -850,6 +998,7 @@ function wireGlobalEvents() {
     const actionNode = event.target.closest("[data-action]");
     if (!actionNode) return;
     const action = actionNode.dataset.action;
+    if (action === "logout") { logoutAdmin(); return; }
     if (action === "refresh") await renderPage();
     if (action === "menu") $("#sidebar")?.classList.toggle("open");
     if (action === "add") openEditor(state.page);
@@ -878,6 +1027,18 @@ function defaultSeatColumns(model) {
 
 async function boot() {
   wireGlobalEvents();
-  await renderWorkspace();
+  window.addEventListener("storage", event => {
+    if (event.key !== ADMIN_SESSION_KEY) return;
+    if (event.newValue === "unlocked" && !$("#sidebar")) {
+      state.page = "overview";
+      renderWorkspace();
+    } else if (event.newValue !== "unlocked" && $("#sidebar")) {
+      closeModal();
+      state.page = "overview";
+      renderAccess("Sesi Admin telah ditamatkan pada browser lain.");
+    }
+  });
+  if (hasAdminSession()) await renderWorkspace();
+  else renderAccess();
 }
 boot();
