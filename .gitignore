@@ -1,0 +1,8 @@
+node_modules/
+.firebase/
+.env
+.env.*
+*.log
+.DS_Store
+wrangler.toml.local
+service-account*.json

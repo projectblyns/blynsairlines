@@ -1,0 +1,140 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function hasUserDoc() { return signedIn() && exists(userPath(request.auth.uid)); }
+    function userRole() { return hasUserDoc() ? get(userPath(request.auth.uid)).data.role : 'none'; }
+    function activeUser() { return hasUserDoc() && get(userPath(request.auth.uid)).data.active != false; }
+    function isSuperAdmin() { return activeUser() && userRole() == 'super_admin'; }
+    function isAirlineAdmin() { return activeUser() && userRole() in ['super_admin', 'airline_admin']; }
+    function isAirportAdmin() { return activeUser() && userRole() in ['super_admin', 'airport_admin']; }
+    function isAirportStaff() { return activeUser() && userRole() in ['super_admin', 'airport_admin', 'checkin_staff', 'boarding_staff', 'baggage_staff']; }
+    function isBoardingStaff() { return activeUser() && userRole() in ['super_admin', 'airport_admin', 'boarding_staff']; }
+    function isCheckinStaff() { return activeUser() && userRole() in ['super_admin', 'airport_admin', 'checkin_staff']; }
+    function isBaggageStaff() { return activeUser() && userRole() in ['super_admin', 'airport_admin', 'baggage_staff']; }
+    function ownsBooking(data) { return signedIn() && data.passengerUid == request.auth.uid; }
+
+    match /users/{uid} {
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'airportId', 'createdAt'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == 'passenger'
+        && request.resource.data.uid == uid
+        && request.resource.data.active == true;
+      allow read: if signedIn() && (request.auth.uid == uid || isAirlineAdmin() || isAirportAdmin());
+      allow update: if isSuperAdmin()
+        || (signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt', 'email', 'createdAt'])
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.active == resource.data.active);
+      allow delete: if isSuperAdmin();
+    }
+
+    match /airports/{airportId} {
+      allow read: if true;
+      allow create, update, delete: if isSuperAdmin() || isAirportAdmin();
+    }
+
+    match /routes/{routeId} {
+      allow read: if resource.data.status == 'Active' || isAirlineAdmin();
+      allow create, update, delete: if isAirlineAdmin();
+    }
+
+    match /aircraft/{aircraftId} {
+      allow read: if isAirlineAdmin();
+      allow create, update, delete: if isAirlineAdmin();
+    }
+
+    match /flights/{flightId} {
+      allow read: if resource.data.public == true || isAirlineAdmin() || isAirportStaff();
+      allow create, delete: if isAirlineAdmin();
+      allow update: if (isAirlineAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flightNumber', 'aircraftName', 'originAirportCode', 'originAirportName', 'destinationAirportCode', 'destinationAirportName', 'departureAt', 'arrivalAt', 'seatCapacity', 'baseFare', 'flightStatus', 'public', 'notes', 'updatedAt']))
+        || (isAirportAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gate', 'baggageCarousel', 'flightStatus', 'boardingGroup', 'airportId', 'updatedAt']))
+        || (signedIn()
+          && resource.data.public == true
+          && !(resource.data.flightStatus in ['Cancelled', 'Departed', 'Arrived'])
+          && resource.data.departureAt > request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bookedSeats', 'bookedCount', 'lastBookingId'])
+          && request.resource.data.bookedCount == resource.data.bookedCount + 1
+          && request.resource.data.bookedCount <= resource.data.seatCapacity
+          && request.resource.data.bookedSeats.size() == resource.data.bookedSeats.size() + 1
+          && request.resource.data.bookedSeats.hasAll(resource.data.bookedSeats)
+          && getAfter(/databases/$(database)/documents/bookings/$(request.resource.data.lastBookingId)).data.passengerUid == request.auth.uid
+          && getAfter(/databases/$(database)/documents/bookings/$(request.resource.data.lastBookingId)).data.flightId == flightId
+          && getAfter(/databases/$(database)/documents/bookings/$(request.resource.data.lastBookingId)).data.seatNumber in request.resource.data.bookedSeats
+          && !(getAfter(/databases/$(database)/documents/bookings/$(request.resource.data.lastBookingId)).data.seatNumber in resource.data.bookedSeats));
+    }
+
+    match /bookings/{bookingId} {
+      allow create: if signedIn()
+        && request.resource.data.passengerUid == request.auth.uid
+        && request.resource.data.status == 'Confirmed'
+        && request.resource.data.paymentStatus == 'Simulated Paid'
+        && getAfter(/databases/$(database)/documents/flights/$(request.resource.data.flightId)).data.lastBookingId == bookingId
+        && request.resource.data.seatNumber in getAfter(/databases/$(database)/documents/flights/$(request.resource.data.flightId)).data.bookedSeats;
+      allow get, list: if ownsBooking(resource.data) || isAirlineAdmin() || isCheckinStaff() || isBoardingStaff();
+      allow update: if isSuperAdmin() || isAirlineAdmin()
+        || (isCheckinStaff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkInStatus', 'checkedInAt', 'baggageCount', 'boardingStatus'])
+          && resource.data.status == 'Confirmed'
+          && resource.data.checkInStatus != 'Checked-in'
+          && request.resource.data.checkInStatus == 'Checked-in'
+          && request.resource.data.boardingStatus == 'Ready to board'
+          && request.resource.data.baggageCount is int
+          && request.resource.data.baggageCount >= 0
+          && request.resource.data.baggageCount <= 3
+          && !(get(/databases/$(database)/documents/flights/$(resource.data.flightId)).data.flightStatus in ['Cancelled', 'Departed', 'Arrived'])
+          && get(/databases/$(database)/documents/flights/$(resource.data.flightId)).data.departureAt > request.time)
+        || (isBoardingStaff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['boardingStatus', 'boardedAt'])
+          && request.resource.data.boardingStatus == 'Boarded'
+          && resource.data.status == 'Confirmed'
+          && resource.data.boardingStatus != 'Boarded'
+          && resource.data.checkInStatus == 'Checked-in'
+          && !(get(/databases/$(database)/documents/flights/$(resource.data.flightId)).data.flightStatus in ['Cancelled', 'Departed', 'Arrived'])
+          && get(/databases/$(database)/documents/flights/$(resource.data.flightId)).data.departureAt > request.time)
+        || (ownsBooking(resource.data)
+          && resource.data.status == 'Confirmed'
+          && resource.data.checkInStatus != 'Checked-in'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkInStatus', 'checkedInAt', 'baggageCount', 'boardingStatus'])
+          && request.resource.data.checkInStatus == 'Checked-in'
+          && request.resource.data.boardingStatus == 'Ready to board'
+          && !(get(/databases/$(database)/documents/flights/$(resource.data.flightId)).data.flightStatus in ['Cancelled', 'Departed', 'Arrived'])
+          && get(/databases/$(database)/documents/flights/$(resource.data.flightId)).data.departureAt > request.time
+          && request.resource.data.baggageCount is int
+          && request.resource.data.baggageCount >= 0
+          && request.resource.data.baggageCount <= 3);
+      allow delete: if isSuperAdmin();
+    }
+
+    match /gates/{gateId} {
+      allow read: if isAirportStaff();
+      allow create, update, delete: if isAirportAdmin();
+    }
+
+    match /counters/{counterId} {
+      allow read: if isAirportStaff();
+      allow create, update, delete: if isAirportAdmin();
+    }
+
+    match /baggage/{bagId} {
+      allow read: if isBaggageStaff() || isAirlineAdmin() || (signedIn() && resource.data.passengerUid == request.auth.uid);
+      allow create: if isCheckinStaff() || isBaggageStaff() || (signedIn()
+        && request.resource.data.passengerUid == request.auth.uid
+        && exists(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId))
+        && getAfter(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.passengerUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.checkInStatus == 'Checked-in');
+      allow update: if isBaggageStaff() || isAirportAdmin();
+      allow delete: if isAirportAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isSuperAdmin() || isAirportAdmin();
+    }
+  }
+}
