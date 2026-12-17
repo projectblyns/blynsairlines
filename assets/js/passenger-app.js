@@ -84,17 +84,17 @@ function passengerFlightStatus(flight, operation) {
 }
 function resourceCode(id, rows) {
   if (!id) return "";
-  return rows.find(row => row.id === id || row.gateId === id || row.counterId === id || row.terminalId === id)?.code || id;
+  return rows.find(row => row.id === id || row.gateId === id || row.counterId === id || row.beltId === id || row.terminalId === id)?.code || id;
 }
 function departureOperation(flight) {
   const id = flight?.flightId || flight?.id;
   return data.operations.find(operation => operation.flightId === id && operation.operationType === "departure") || null;
 }
 
-const data = {airports:[], gates:[], counters:[], flights:[], packages:[], aircraft:[], seatMaps:[], operations:[]};
+const data = {airports:[], terminals:[], gates:[], counters:[], baggageBelts:[], flights:[], packages:[], aircraft:[], seatMaps:[], operations:[]};
 let state = {
   view:"home", results:[], search:null, booking:null, manage:null,
-  toastTimer:null, holdTimer:null, busy:false
+  toastTimer:null, holdTimer:null, busy:false, flightInfoTab:"departures", flightInfo:null, flightInfoLoading:false
 };
 const SESSION_KEY = "blyns-passenger-checkout-v1";
 
@@ -128,11 +128,11 @@ function safeStatus(value) {
 async function loadReferenceData() {
   setBusy(true, "Connecting to Blyns Airlines", "Loading airports and flight information.");
   try {
-    const names = ["airports","gates","counters","faresPackages","aircraft","seatMaps"];
+    const names = ["airports","terminals","gates","counters","baggageBelts","faresPackages","aircraft","seatMaps"];
     const snapshots = await Promise.all(names.map(name => getDocs(collection(db, name))));
     names.forEach((name, index) => {
       const rows = snapshots[index].docs.map(row => ({...row.data(), id:row.id}));
-      const key = name === "faresPackages" ? "packages" : name === "flightOperations" ? "operations" : name;
+      const key = name === "faresPackages" ? "packages" : name;
       data[key] = rows;
     });
     populateAirports();
@@ -152,6 +152,13 @@ function populateAirports() {
   $("#destination").innerHTML = `<option value="">Select destination</option>${options}`;
   const preferred = airports.find(a => a.code === "BIA") || airports[0];
   const second = airports.find(a => airportIdOf(a) !== airportIdOf(preferred)) || airports[1];
+  const flightInfoAirport = $("#flight-info-airport");
+  if (flightInfoAirport) {
+    flightInfoAirport.innerHTML = airports.map(a => `<option value="${esc(airportIdOf(a))}">${esc(a.code || airportIdOf(a))} — ${esc(a.name || "Airport")}</option>`).join("");
+    if (preferred) flightInfoAirport.value = airportIdOf(preferred);
+  }
+  const flightInfoDate = $("#flight-info-date");
+  if (flightInfoDate && !flightInfoDate.value) flightInfoDate.value = dateInputValue(new Date());
   if (preferred) $("#origin").value = airportIdOf(preferred);
   if (second) $("#destination").value = airportIdOf(second);
   const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate()+1);
@@ -251,8 +258,113 @@ function renderResults() {
   $("#results-section").scrollIntoView({behavior:"smooth",block:"start"});
 }
 
+function operationForAirportFlight(flight, operationType, airportId, operations = []) {
+  const flightId = flight?.flightId || flight?.id;
+  return operations.find(operation => operation.flightId === flightId && operation.airportId === airportId && operation.operationType === operationType) || null;
+}
+function operationTerminalLabel(operation) {
+  if (!operation) return "";
+  const resourceIds = [operation.gateId, ...(operation.counterIds || []), operation.beltId].filter(Boolean);
+  const terminalIds = resourceIds.map(id => {
+    const resource = [...data.gates, ...data.counters, ...data.baggageBelts].find(row => row.id === id || row.gateId === id || row.counterId === id || row.beltId === id);
+    return resource?.terminalId || "";
+  }).filter(Boolean);
+  const terminal = data.terminals.find(row => (row.terminalId || row.id) === terminalIds[0]);
+  return terminal?.code || terminal?.name || "";
+}
+function flightInfoResourceDetails(operation, type) {
+  if (!operation) return [];
+  const items = [];
+  const terminal = operationTerminalLabel(operation);
+  const gate = resourceCode(operation.gateId, data.gates);
+  if (terminal) items.push(["Terminal", terminal]);
+  if (gate) items.push(["Gate", gate]);
+  if (type === "departures") {
+    const counters = (operation.counterIds || []).map(id => resourceCode(id, data.counters)).filter(Boolean);
+    if (counters.length) items.push(["Check-in", counters.join(", ")]);
+  } else {
+    const belt = resourceCode(operation.beltId, data.baggageBelts);
+    if (belt) items.push(["Baggage belt", belt]);
+  }
+  return items;
+}
+async function loadFlightInformation() {
+  if (state.flightInfoLoading) return;
+  const airportId = clean($("#flight-info-airport")?.value || "");
+  if (!airportId) {
+    $("#flight-info-list").innerHTML = emptyState("Choose an airport", "Select an active airport to view its departures and arrivals.");
+    return;
+  }
+  state.flightInfoLoading = true;
+  setBusy(true, "Updating flight information", "Retrieving the latest airport schedule.");
+  try {
+    const [departureSnapshot, arrivalSnapshot, operationSnapshot] = await Promise.all([
+      getDocs(query(collection(db, "flights"), where("originAirportId", "==", airportId))),
+      getDocs(query(collection(db, "flights"), where("destinationAirportId", "==", airportId))),
+      getDocs(query(collection(db, "flightOperations"), where("airportId", "==", airportId)))
+    ]);
+    const byId = new Map();
+    [...departureSnapshot.docs, ...arrivalSnapshot.docs].forEach(row => byId.set(row.id, {...row.data(), id:row.id}));
+    state.flightInfo = {airportId, flights:[...byId.values()], operations:operationSnapshot.docs.map(row => ({...row.data(), id:row.id})), updatedAt:new Date()};
+    renderFlightInformation();
+  } catch (error) {
+    $("#flight-info-list").innerHTML = emptyState("Flight information unavailable", errorText(error));
+  } finally {
+    state.flightInfoLoading = false;
+    setBusy(false);
+  }
+}
+function renderFlightInformation() {
+  const info = state.flightInfo;
+  if (!info) return;
+  const type = state.flightInfoTab;
+  const date = clean($("#flight-info-date")?.value || "");
+  const search = clean($("#flight-info-search")?.value || "").toLowerCase();
+  const isDeparture = type === "departures";
+  const airport = data.airports.find(row => airportIdOf(row) === info.airportId);
+  const dateField = isDeparture ? "scheduledDeparture" : "scheduledArrival";
+  const operationType = isDeparture ? "departure" : "arrival";
+  const rows = info.flights.filter(flight => {
+    const airportMatch = isDeparture ? flight.originAirportId === info.airportId : flight.destinationAirportId === info.airportId;
+    if (!airportMatch) return false;
+    const scheduleDate = localDateKey(flight[dateField]);
+    if (date && scheduleDate !== date) return false;
+    const routeAirportId = isDeparture ? flight.destinationAirportId : flight.originAirportId;
+    const text = [flight.flightNumber, flight.flightId, airportCode(routeAirportId), airportName(routeAirportId)].join(" ").toLowerCase();
+    return !search || text.includes(search);
+  }).sort((a,b) => toMillis(a[dateField]) - toMillis(b[dateField]));
+  const allDepartures = info.flights.filter(flight => flight.originAirportId === info.airportId && (!date || localDateKey(flight.scheduledDeparture) === date)).length;
+  const allArrivals = info.flights.filter(flight => flight.destinationAirportId === info.airportId && (!date || localDateKey(flight.scheduledArrival) === date)).length;
+  $("#flight-info-departure-count").textContent = String(allDepartures);
+  $("#flight-info-arrival-count").textContent = String(allArrivals);
+  $("#flight-info-kicker").textContent = isDeparture ? "LEAVING THIS AIRPORT" : "ARRIVING AT THIS AIRPORT";
+  $("#flight-info-heading").textContent = isDeparture ? "Departures" : "Arrivals";
+  $("#flight-info-updated").textContent = `Updated ${new Intl.DateTimeFormat("en-MY", {hour:"2-digit",minute:"2-digit",hour12:false}).format(info.updatedAt)}`;
+  if (!rows.length) {
+    $("#flight-info-list").innerHTML = emptyState(isDeparture ? "No departures found" : "No arrivals found", `There are no matching ${type} for ${airport?.name || "this airport"}${date ? ` on ${formatDate(`${date}T12:00:00`)}` : ""}. Try another date or search term.`);
+    return;
+  }
+  $("#flight-info-list").innerHTML = rows.map(flight => {
+    const operation = operationForAirportFlight(flight, operationType, info.airportId, info.operations);
+    const status = passengerFlightStatus(flight, operation);
+    const scheduled = flight[dateField];
+    const estimated = isDeparture ? operation?.estimatedDeparture : operation?.estimatedArrival;
+    const time = estimated || scheduled;
+    const destinationId = isDeparture ? flight.destinationAirportId : flight.originAirportId;
+    const routeCode = airportCode(destinationId);
+    const routeName = airportName(destinationId);
+    const details = flightInfoResourceDetails(operation, type);
+    return `<article class="passenger-flight-info-card fade-in">
+      <div class="passenger-flight-info-time"><strong>${esc(formatTime(time))}</strong><small>${estimated && toMillis(estimated) !== toMillis(scheduled) ? `Estimated · ${esc(formatTime(scheduled))} scheduled` : "Local airport time"}</small></div>
+      <div class="passenger-flight-info-route"><span class="passenger-flight-number">${esc(flight.flightNumber || flight.flightId || flight.id)}</span><strong>${esc(routeName)}</strong><small>${esc(routeCode)} · ${isDeparture ? "Destination" : "Origin"}</small></div>
+      <div class="passenger-flight-info-status">${safeStatus(status)}<small>${esc(isDeparture ? "Departure" : "Arrival")} · ${esc(formatDate(scheduled))}</small></div>
+      <div class="passenger-flight-info-details">${details.length ? details.map(([label,value]) => `<span><small>${esc(label)}</small><strong>${esc(value)}</strong></span>`).join("") : `<span><small>Airport details</small><strong>Not assigned yet</strong></span>`}</div>
+    </article>`;
+  }).join("");
+}
+
 function showView(view) {
-  const ids = ["home","booking","manage","confirmation"];
+  const ids = ["home","booking","manage","flight-info","confirmation"];
   ids.forEach(id => {
     const node = $(`#${id}-view`);
     node.hidden = id !== view;
@@ -263,6 +375,7 @@ function showView(view) {
   $(".main-nav").classList.remove("open");
   $("#menu-toggle").setAttribute("aria-expanded","false");
   window.scrollTo({top:0,behavior:"smooth"});
+  if (view === "flight-info") loadFlightInformation();
 }
 function aircraftForFlight(flight) {
   return data.aircraft.find(a => (a.aircraftId || a.id) === flight.aircraftId) || null;
@@ -689,7 +802,7 @@ function renderConfirmation(result) {
   const total=booking.totals?.total ?? 0;
   $("#confirmation-content").innerHTML = `<div class="success-emblem">✓</div><div class="section-kicker">BOOKING CONFIRMED</div><h1>Your journey is on the books.</h1><p>Your simulated booking has been saved. Keep your booking reference and passenger tickets handy.</p>
     <div class="confirmation-pnr"><div><small>YOUR BOOKING REFERENCE (PNR)</small><strong id="confirmation-pnr">${esc(booking.PNR)}</strong></div><button data-copy-pnr="${esc(booking.PNR)}">Copy reference</button></div>
-    <div class="confirmation-meta"><div class="meta-card"><small>FLIGHT</small><strong>${esc(flight.flightNumber)}</strong></div><div class="meta-card"><small>JOURNEY</small><strong>${esc(airportCode(flight.originAirportId)} → ${airportCode(flight.destinationAirportId))}</strong></div><div class="meta-card"><small>SIMULATED TOTAL</small><strong>${money(total)}</strong></div></div>
+    <div class="confirmation-meta"><div class="meta-card"><small>FLIGHT</small><strong>${esc(flight.flightNumber)}</strong></div><div class="meta-card"><small>JOURNEY</small><strong>${esc(airportCode(flight.originAirportId))} → ${esc(airportCode(flight.destinationAirportId))}</strong></div><div class="meta-card"><small>SIMULATED TOTAL</small><strong>${money(total)}</strong></div></div>
     <div class="confirmation-actions"><button class="btn btn-primary" id="download-documents">Download PDF documents <span>↓</span></button><button class="btn btn-outline" id="manage-current-booking">Manage this booking</button></div>
     <div class="section-kicker">INDIVIDUAL E-TICKETS</div><h2 style="font:800 20px var(--display);margin:6px 0 14px">Everyone's ticket, all together.</h2>
     <div class="confirmation-ticket-list">${passengers.map((p,index)=>`<article class="confirmation-ticket"><div class="confirmation-ticket-head"><div><h3>${esc(p.fullName)} ${esc(p.surname)}</h3><small>Ticket number · ${esc(p.ticketNumber)}</small></div><span class="status-tag">Confirmed</span></div><div class="ticket-layout"><div class="ticket-data"><div><small>FLIGHT</small><strong>${esc(flight.flightNumber)}</strong></div><div><small>SEAT</small><strong>${esc(p.seat||"—")}</strong></div><div><small>DEPARTURE</small><strong>${esc(formatTime(flight.scheduledDeparture))}</strong></div><div><small>FROM</small><strong>${esc(airportCode(flight.originAirportId))}</strong></div><div><small>TO</small><strong>${esc(airportCode(flight.destinationAirportId))}</strong></div><div><small>FARE</small><strong>${esc(p.fareClass||"—")}</strong></div></div><div class="qr-large" id="confirm-qr-${index}" aria-label="Ticket QR code"></div></div></article>`).join("")}</div>
@@ -770,7 +883,7 @@ function renderManageResult(result) {
       <div class="section-kicker">PASSENGER TICKETS</div><div class="passenger-ticket-list">${passengers.map((p,index)=>`<div class="ticket-mini"><div><strong>${esc(p.fullName)} ${esc(p.surname)}</strong><small>${esc(p.ticketNumber)} · Seat ${esc(p.seat||"—")}</small><small>${esc(p.fareClass||"—")} · ${esc(p.checkInStatus||"not checked in")}</small></div><div class="ticket-qr" id="manage-qr-${index}"></div></div>`).join("")}</div>
       <div class="result-actions"><button class="btn btn-primary" id="manage-download">Download PDF documents</button><button class="btn btn-outline" data-copy-pnr="${esc(booking.PNR)}">Copy PNR</button><button class="btn btn-outline" id="manage-print">Print / save PDF</button></div>
       ${latestCase?`<div class="cancel-panel"><h3>Cancellation / refund request</h3><p>A request is already recorded: <strong>${esc(latestCase.status||"requested")}</strong>. No real refund is involved.</p></div>`:booking.bookingStatus==="confirmed"?`<div class="cancel-panel"><h3>Need to cancel this booking?</h3><p>Submit a cancellation/refund request for Admin review. No real refund or payment reversal will occur.</p><form id="cancel-request-form" class="cancel-form"><div class="form-field"><label for="cancel-reason">REASON</label><select id="cancel-reason" required><option value="change-of-plans">Change of plans</option><option value="duplicate-booking">Duplicate booking</option><option value="flight-disruption">Flight disruption</option><option value="other">Other</option></select></div><button class="btn btn-warning" type="submit">Request cancellation</button></form></div>`:`<div class="cancel-panel"><h3>Booking status: ${esc(booking.bookingStatus)}</h3><p>This booking is not currently available for a new cancellation request.</p></div>`}
-      <div class="aside-note">${departureOp?.gateId?`Departure gate assignment: ${esc(departureOp.gateId)} · `:""}Flight and local airport details may change. Check the Flight Information Display before the simulated journey.</div>
+      <div class="aside-note">${departureOp?.gateId?`Departure gate assignment: ${esc(departureOp.gateId)} · `:""}Flight and local airport details may change. Check the passenger Flight Information page for the latest simulated airport updates.</div>
     </article>`;
   passengers.forEach((p,index)=>renderQr($(`#manage-qr-${index}`),booking,p,100));
   $("#manage-download").onclick=()=>downloadDocuments({booking,passengers,flight,airports:data.airports,package:data.packages.find(p=>(p.packageId||p.id)===booking.farePackageId)});
@@ -971,6 +1084,21 @@ function bindEvents() {
       toast("Booking found.","success");
     }catch(error){$("#manage-result").innerHTML=emptyState("We couldn't find that booking",errorText(error));}
     finally{setBusy(false);}
+  });
+  $("#flight-info-airport").addEventListener("change", loadFlightInformation);
+  $("#flight-info-date").addEventListener("change", () => state.flightInfo ? renderFlightInformation() : loadFlightInformation());
+  $("#flight-info-search").addEventListener("input", () => renderFlightInformation());
+  $("#flight-info-refresh").addEventListener("click", loadFlightInformation);
+  document.addEventListener("click", event => {
+    const tab = event.target.closest("[data-flight-info-tab]");
+    if (!tab) return;
+    state.flightInfoTab = tab.dataset.flightInfoTab;
+    $$("[data-flight-info-tab]").forEach(node => {
+      const active = node === tab;
+      node.classList.toggle("active", active);
+      node.setAttribute("aria-selected", String(active));
+    });
+    renderFlightInformation();
   });
   $("#menu-toggle").addEventListener("click",()=>{
     const nav=$(".main-nav");const open=nav.classList.toggle("open");$("#menu-toggle").setAttribute("aria-expanded",String(open));

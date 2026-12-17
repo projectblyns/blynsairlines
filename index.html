@@ -9,10 +9,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./assets/css/passenger.css">
+  <link rel="stylesheet" href="./assets/css/passenger.css?v=0.1.1">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
-  <script type="module" src="./assets/js/passenger-app.js"></script>
+  <script type="module" src="./assets/js/passenger-app.js?v=0.1.1"></script>
 </head>
 <body>
   <div class="top-note"><span class="note-dot"></span> PRIVATE FLIGHT SIMULATION <span class="note-separator">·</span> FICTIONAL BOOKINGS ONLY <span class="note-separator">·</span> NO REAL PAYMENT</div>
@@ -24,7 +24,7 @@
     <nav class="main-nav" aria-label="Main navigation">
       <button class="nav-link active" data-view="home">Book a flight</button>
       <button class="nav-link" data-view="manage">Manage booking</button>
-      <a class="nav-link" href="./fids.html">Flight information</a>
+      <button class="nav-link" data-view="flight-info">Flight information</button>
     </nav>
     <div class="header-right">
       <span class="simulation-pill"><span></span> SIMULATION</span>
@@ -132,9 +132,37 @@
           <form id="lookup-form" class="lookup-form"><label for="lookup-pnr">BOOKING REFERENCE</label><input id="lookup-pnr" name="pnr" type="text" placeholder="e.g. BL7K2Q9P" autocomplete="off" required maxlength="12"><label for="lookup-surname">LEAD PASSENGER SURNAME</label><input id="lookup-surname" name="surname" type="text" placeholder="Enter surname" autocomplete="family-name" required><button class="btn btn-primary btn-block" type="submit">Find my booking <span>→</span></button></form>
           <div class="lookup-note"><span>ⓘ</span> Use the fictional passenger details entered when the booking was created.</div>
         </section>
-        <section class="manage-side-note"><div class="mini-plane">✈</div><div class="section-kicker">NEED A LITTLE HELP?</div><h2>We keep the important things close.</h2><p>Your PNR is the key to your booking. You can use it to view your itinerary, retrieve your passenger tickets and submit a cancellation or refund request.</p><a href="./fids.html" class="text-link">View flight information <span>↗</span></a></section>
+        <section class="manage-side-note"><div class="mini-plane">✈</div><div class="section-kicker">NEED A LITTLE HELP?</div><h2>We keep the important things close.</h2><p>Your PNR is the key to your booking. You can use it to view your itinerary, retrieve your passenger tickets and submit a cancellation or refund request.</p><button type="button" class="text-link flight-info-link" data-view="flight-info">View flight information <span>↗</span></button></section>
       </div>
       <div id="manage-result" class="content-width manage-result" aria-live="polite"></div>
+    </section>
+
+    <section id="flight-info-view" class="page-view" hidden>
+      <div class="page-hero-small flight-info-hero">
+        <div class="content-width">
+          <div class="section-kicker">YOUR JOURNEY, AT A GLANCE</div>
+          <h1>Flight information.</h1>
+          <p>Explore the latest simulated departures and arrivals for your selected airport.</p>
+          <div class="flight-info-hero-note"><span class="flight-info-note-dot"></span> Passenger information · Local airport time · Fictional schedules</div>
+        </div>
+      </div>
+      <div class="content-width flight-info-shell">
+        <div class="flight-info-controls">
+          <label class="flight-info-control"><span>AIRPORT</span><select id="flight-info-airport"><option value="">Loading airports…</option></select></label>
+          <label class="flight-info-control"><span>TRAVEL DATE</span><input id="flight-info-date" type="date"></label>
+          <label class="flight-info-control flight-info-search"><span>FIND A FLIGHT</span><input id="flight-info-search" type="search" placeholder="Flight number or destination"></label>
+          <button type="button" class="btn btn-outline flight-info-refresh" id="flight-info-refresh"><span aria-hidden="true">↻</span> Refresh</button>
+        </div>
+        <div class="flight-info-tabs" role="tablist" aria-label="Flight information type">
+          <button type="button" class="flight-info-tab active" data-flight-info-tab="departures" role="tab" aria-selected="true">Departures <span id="flight-info-departure-count">—</span></button>
+          <button type="button" class="flight-info-tab" data-flight-info-tab="arrivals" role="tab" aria-selected="false">Arrivals <span id="flight-info-arrival-count">—</span></button>
+        </div>
+        <div class="flight-info-list-head"><div><div class="section-kicker" id="flight-info-kicker">LEAVING THIS AIRPORT</div><h2 id="flight-info-heading">Departures</h2></div><span id="flight-info-updated" class="flight-info-updated">Not refreshed yet</span></div>
+        <div id="flight-info-list" class="flight-info-list" aria-live="polite">
+          <div class="empty-state"><div class="empty-icon">✈</div><strong>Flight information is ready</strong><p>Select an airport to view its schedule.</p></div>
+        </div>
+        <div class="flight-info-disclaimer">All schedules, flight statuses and airport assignments are part of the Blyns Airlines private simulation. Times are displayed in local airport time.</div>
+      </div>
     </section>
 
     <section id="confirmation-view" class="page-view" hidden>
@@ -142,7 +170,7 @@
     </section>
   </main>
 
-  <footer class="site-footer"><div class="footer-main content-width"><a class="brand footer-brand" href="./" data-action="home"><span class="brand-mark"><svg viewBox="0 0 42 42"><path d="M5 24.5 37 8 25.7 36l-6.1-8.3-8.2 3.7 3.7-8.2L5 24.5Z" fill="currentColor"/></svg></span><span class="brand-copy"><strong>BLYNS <em>AIRLINES</em></strong><small>YOUR JOURNEY, REIMAGINED</small></span></a><div class="footer-links"><a href="./fids.html">Flight information</a><a href="./#help">Help & FAQ</a><button data-view="manage">Manage booking</button></div></div><div class="footer-bottom content-width"><span>© 2026 Blyns Airlines. A private simulation project.</span><span>Not an actual airline · No real travel service · No real payments</span></div></footer>
+  <footer class="site-footer"><div class="footer-main content-width"><a class="brand footer-brand" href="./" data-action="home"><span class="brand-mark"><svg viewBox="0 0 42 42"><path d="M5 24.5 37 8 25.7 36l-6.1-8.3-8.2 3.7 3.7-8.2L5 24.5Z" fill="currentColor"/></svg></span><span class="brand-copy"><strong>BLYNS <em>AIRLINES</em></strong><small>YOUR JOURNEY, REIMAGINED</small></span></a><div class="footer-links"><button type="button" data-view="flight-info">Flight information</button><a href="./#help">Help & FAQ</a><button data-view="manage">Manage booking</button></div></div><div class="footer-bottom content-width"><span>© 2026 Blyns Airlines. A private simulation project.</span><span>Not an actual airline · No real travel service · No real payments</span></div></footer>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="busy-overlay" class="busy-overlay" hidden><div class="busy-card"><div class="spinner"></div><strong id="busy-title">One moment…</strong><span id="busy-message">Preparing your journey.</span></div></div>
 </body>
