@@ -2,13 +2,11 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // BLYNS AIRLINES — PHASE 2 ADMIN DATABASE ACCESS
-    // Private small-community simulation. No Firebase Authentication is used.
-    // All Phase 2 Admin collections allow direct browser CRUD.
-    // These rules intentionally do not validate document fields or cross-document references.
-    // Keep fictional/demo data only. Firestore cannot distinguish Admin UI from another
-    // unauthenticated browser when Firebase Authentication/backend are intentionally absent.
+    // BLYNS AIRLINES — PHASE 2 + PHASE 3 RULES v0.5.0
+    // Private simulation for a small trusted community. No Firebase Authentication is used.
+    // All records must be fictional. These rules do not authenticate individual visitors.
 
+    // PHASE 2 — preserve Admin v0.4.2 direct CRUD permissions.
     match /airports/{documentId} {
       allow read, create, update, delete: if true;
     }
@@ -43,15 +41,36 @@ service cloud.firestore {
       allow read, create, update, delete: if true;
     }
 
-    // Shared Admin PIN document: portal may read the exact document to unlock;
-    // PIN changes remain manual in Firebase Console.
+    // Shared Admin PIN: only the exact shared document can be read.
     match /adminAccess/{documentId} {
       allow get: if documentId == 'shared';
       allow list, create, update, delete: if false;
     }
 
-    // Collections for later phases remain closed until that phase is implemented
-    // and its limited passenger/staff data flows are defined.
+    // PHASE 3 — direct passenger booking, lookup, seat holds and document metadata.
+    // Delete is disabled from the passenger browser to reduce accidental data loss.
+    match /bookings/{documentId} {
+      allow read, create, update: if true;
+      allow delete: if false;
+    }
+    match /passengers/{documentId} {
+      allow read, create, update: if true;
+      allow delete: if false;
+    }
+    match /seatHolds/{documentId} {
+      allow read, create, update: if true;
+      allow delete: if false;
+    }
+    match /ticketsDocuments/{documentId} {
+      allow read, create, update: if true;
+      allow delete: if false;
+    }
+    match /cancellationsRefunds/{documentId} {
+      allow read, create, update: if true;
+      allow delete: if false;
+    }
+
+    // Phase 4–7 collections and every unlisted path remain denied.
     match /{document=**} {
       allow read, write: if false;
     }

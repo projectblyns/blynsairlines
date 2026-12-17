@@ -1,11 +1,14 @@
-BLYNS AIRLINES — FIRESTORE RULES
+BLYNS AIRLINES — FIRESTORE RULES v0.5.0
 
-Rules tidak berubah dalam v0.4.3. Gunakan Rules v0.4.2 yang telah diterbitkan untuk koleksi Phase 2.
+1. Open Firebase Console → project blynsairsystem → Firestore Database → Rules.
+2. Back up the currently published Rules first.
+3. Replace the full Rules editor with the contents of this package's firestore.rules.
+4. Publish the Rules.
+5. Refresh the passenger page and test flight search, seat selection, booking, PNR lookup and a cancellation request.
 
-1. Jika Rules v0.4.2 belum diterbitkan, buka Firebase Console → project blynsairsystem.
-2. Buka Firestore Database → Rules.
-3. Gantikan kandungan dengan fail firestore.rules dalam pakej ini.
-4. Click Publish.
-5. Refresh Airline Admin / Airport Admin dan uji CRUD.
+This version preserves the 11 Phase 2 Admin collections and adminAccess/shared permissions from Rules v0.4.2. It enables read/create/update for Phase 3 collections: bookings, passengers, seatHolds, ticketsDocuments and cancellationsRefunds. Browser-side deletion is disabled for Phase 3 records. Collections for later phases remain denied.
 
-Pre-Phase FIDS hanya membaca koleksi sedia ada: airports, flights, flightOperations, terminals, gates, counters dan baggageBelts.
+IMPORTANT — PRIVATE SIMULATION ONLY
+The project intentionally has no Firebase Authentication and no server/API intermediary. Consequently, Firestore cannot identify a trusted passenger or distinguish this webpage from another browser. The Phase 3 read rules also allow collection queries. Anyone who can reach the Firebase project can technically read and modify these Phase 3 records. Use this only for a closed trusted community and enter fictional names, emails and phone numbers. Never store real personal, identity, banking or payment data.
+
+Do not change firebase-config.js. No Auth, Cloud Function, Worker, API proxy or second database is required or introduced.

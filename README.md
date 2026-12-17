@@ -1,101 +1,113 @@
-# Blyns Airlines — Phase 2 Admin + Pre-Phase FIDS v0.4.3
+# Blyns Airlines — Passenger Website Phase 3 v0.1.0
 
-**Skop:** Airline Admin, Airport Admin dan satu paparan Pre-Phase FIDS ringkas sahaja.
+**Tarikh binaan:** 17 Disember 2026  
+**Skop:** Phase 3 — Passenger Website  
+**Identiti:** Private flight simulation for a small trusted community; not a real airline or public travel service.
 
-Blyns Airlines ialah simulasi persendirian untuk kegunaan sendiri dan komuniti kecil yang dipercayai. Gunakan data rekaan sahaja.
+## Apa yang dibina
 
-## Fail utama
+- Homepage penumpang moden dan responsive dengan carian penerbangan one-way mengikut origin, destination, tarikh dan bilangan penumpang.
+- Flight results mengambil data terus daripada Firestore: flight dan local departure operation ditapis mengikut airport asal; data aircraft, seat map dan fare package dipadankan daripada rekod Phase 2 sedia ada.
+- Booking flow: fare package → seat selection → meal/add-ons → passenger details → review → simulated payment.
+- Free Automatic Seating dan Self Seating. Caj tempat duduk dibaca daripada `seatMaps.seatDefinitions[].seatFee`.
+- Seat hold lapan minit disimpan menggunakan `seatHolds`; pemilihan seat diperiksa semula dalam Firestore transaction semasa checkout.
+- Group booking sehingga sembilan penumpang dalam satu PNR; setiap penumpang mendapat Passenger ID, Ticket Number dan QR individu yang unik.
+- `bookings/{PNR}` menggunakan PNR sebagai Firestore document ID; `bookingId` ialah ID berasingan (`BK` + PNR). Passenger ID dan Ticket Number pula mempunyai suffix sequence bagi menjamin keunikan dalam booking tersebut.
+- Booking confirmation, receipt PDF dan e-ticket/itinerary PDF. Dokumen dijana dalam browser; tiada storage/backend tambahan.
+- Manage Booking menggunakan PNR + surname penumpang utama; paparkan flight status dan maklumat operasi departure yang tersedia.
+- Jika flight number, route, aircraft atau jadual berubah, metadata dokumen aktif ditandakan `superseded` dan versi baharu dicipta apabila booking dibuka semula.
+- Permohonan pembatalan/refund simulasi melalui PNR; tiada refund wang sebenar.
+- Pautan kepada Pre-Phase FIDS; halaman Admin Phase 2 kekal sebagai halaman berasingan dan tidak dipaparkan dalam navigasi penumpang.
 
-- `airline-admin.html` — Airline Admin.
-- `airport-admin.html` — Airport Admin.
-- `fids.html` — Pre-Phase Flight Information Display. Lalai memaparkan semua airport; gunakan `fids.html?airport=BIA` untuk fokus satu airport.
+## Apa yang tidak dibina dalam Phase 3
 
-## Perubahan v0.4.3
+Staff Portal, kiosk, QR checkpoint validation, online/staff check-in operations, baggage registration/tracking/claim, FIDS penuh Phase 4, peta terminal, GPS pesawat, payment gateway, passenger account/login dan pengesahan identiti sebenar kekal di luar skop halaman penumpang ini.
 
-- Buang had senarai 250 rekod; Admin memuatkan semua rekod yang sepadan tanpa had ciptaan aplikasi.
-- Tambah butang **Create & add another** untuk menghasilkan banyak aircraft, seat map, flight, package, airport, terminal, gate, counter, belt dan staff secara berturutan.
-- Semakan ID baharu dibuat terus kepada Firestore supaya rekod baharu tidak tertindih oleh cache lama.
-- Kod Gate, Counter dan Baggage Belt kini dijadikan ID unik mengikut Airport + Terminal + kod, jadi kod sama boleh digunakan pada terminal berlainan.
-- Airport Admin menyambung `flights.status` terus melalui `flightId` dan menerima live update daripada koleksi `flights`.
-- `flightOperations.status` kekal status operasi tempatan Airport; status Airline dipaparkan secara berasingan tanpa menulis salinan tambahan ke Firestore.
-- Tambah pilihan local status `gate-change`.
-- Tambah `fids.html`: paparan gelap moden, Arrival + Departure setiap airport, flight number, route, scheduled/estimated time, gate, terminal, check-in counter, baggage belt, Airline status dan Airport local status.
-- FIDS menggunakan Firestore `onSnapshot` terus dan ticker automatik. Ia mengesan perubahan status/jadual/laluan/pesawat Airline serta gate/status/masa/counter/belt Airport melalui perbandingan snapshots dengan baseline browser.
-- Highlight disimpan sementara dalam `localStorage` pada peranti FIDS selama 12 jam; tiada change-log atau medan tambahan ditulis ke Firestore.
-- Tiada collection baharu, tiada `displayConfigs`, tiada Worker, Function, API proxy atau backend.
+## Struktur projek
 
-## Sambungan Firebase
+```text
+/
+├── index.html                         # Passenger Website (root page)
+├── airline-admin.html                 # Existing Phase 2 portal — retained
+├── airport-admin.html                 # Existing Phase 2 portal — retained
+├── fids.html                          # Existing Pre-Phase FIDS — retained
+├── fids-departures.html               # Existing Pre-Phase FIDS — retained
+├── fids-arrivals.html                 # Existing Pre-Phase FIDS — retained
+├── firestore.rules                    # Combined Rules v0.5.0
+├── START-LOCAL.bat                    # Local HTTP preview on Windows
+└── assets/
+    ├── css/
+    │   ├── admin.css                  # Existing Admin stylesheet
+    │   ├── fids.css                   # Existing FIDS stylesheet
+    │   └── passenger.css              # Phase 3 styles
+    └── js/
+        ├── firebase-config.js         # Owner-supplied official config
+        ├── firebase.js                # Existing direct SDK initialization
+        ├── admin-app.js               # Existing Admin logic
+        ├── fids.js                    # Existing FIDS v0.4.3.4 integration fix
+        └── passenger-app.js           # Phase 3 booking application
+```
 
-- Projek: `blynsairsystem`.
-- Konfigurasi rasmi berada dalam `assets/js/firebase-config.js`.
-- HTML/CSS/JavaScript biasa.
-- Firebase Web SDK modular terus dari browser ke Firestore.
-- Firebase Authentication tidak digunakan.
-- Firestore Rules Phase 2 v0.4.2 masih digunakan; tiada collection tambahan diperkenalkan.
+## Teknologi dan sambungan
 
-## Firestore — koleksi digunakan
+- HTML, CSS dan JavaScript biasa.
+- Cloudflare Pages static hosting; satu GitHub repository dan satu deployment.
+- Firebase Web SDK modular 13.5.1 daripada browser terus ke Cloud Firestore.
+- Firebase project ID mesti kekal `blynsairsystem`.
+- Tiada Firebase Authentication, Worker, Pages Function, Cloud Function, API proxy, server perantara, service account atau database kedua.
+- QR code dan PDF menggunakan QRCode.js serta jsPDF melalui CDN. Browser memerlukan internet untuk memuatkan library ini; jika PDF library tidak tersedia, gunakan Print / Save as PDF.
 
-Koleksi sedia ada sahaja: `airports`, `terminals`, `gates`, `counters`, `baggageBelts`, `aircraft`, `seatMaps`, `flights`, `flightOperations`, `faresPackages`, `staff`, dan dokumen PIN `adminAccess/shared`.
+## Persediaan sebelum ujian
 
-Nama koleksi dan struktur utama Firestore dikekalkan mengikut blueprint. Tiada koleksi baharu. Dalam revisi v0.4.3.3, satu medan pilihan `showOnFids` (boolean) ditambah pada dokumen sedia ada `flightOperations` kerana fungsi tunjuk/sembunyi FIDS yang diminta. Tiada had rekod buatan aplikasi. Operasi bulk delete/update yang menggunakan Firestore batch dipecahkan mengikut had teknikal batch.
+1. Pastikan data Phase 2 telah wujud di Firestore: sekurang-kurangnya dua airport aktif, aircraft aktif, seat map yang dipautkan kepada aircraft, satu atau lebih fare packages, dan flight yang mempunyai `farePackageIds`.
+2. Pastikan flight menggunakan pasangan `originAirportId` dan `destinationAirportId` yang sah serta tarikh departure akan datang.
+3. Untuk ujian Passenger Website, terbitkan `firestore.rules` versi v0.5.0 secara manual di Firebase Console. Panduan ringkas berada dalam `DEPLOY-FIRESTORE-RULES.txt`.
+4. Jangan terbitkan hanya Rules lama v0.4.2 selepas ini, kerana Rules tersebut menafikan koleksi Phase 3.
+5. Jangan ubah konfigurasi Firebase dalam `assets/js/firebase-config.js`; ia ialah konfigurasi rasmi yang diwarisi daripada projek.
 
-## Penyelarasan status
+## Preview tempatan
 
-- `flights.status` ialah status utama milik Airline.
-- Airport Admin membaca `flights.status` terus melalui `flightId` menggunakan live snapshot.
-- `flightOperations.status` ialah status operasi tempatan milik Airport.
-- Kedua-dua status dipaparkan berasingan. FIDS turut memaparkan status gabungan: `cancelled` Airline paling utama; `delayed` jika Airline atau Airport menetapkan delay; status tempatan seperti check-in/boarding/arrived dipaparkan apabila Airline masih scheduled.
-- Jadual rasmi dibaca daripada `flights`; estimated time, gate, counter, belt dan local status kekal daripada `flightOperations`.
+Pada Windows, jalankan `START-LOCAL.bat`. Ia membuka website melalui HTTP di `http://127.0.0.1:8000/`.
 
-## Pre-Phase FIDS
+Atau jalankan secara manual dari root folder:
 
-Ini ialah paparan ringkas read-only yang diminta lebih awal daripada Phase 4. Ia bukan modul konfigurasi FIDS penuh.
+```bash
+python -m http.server 8000 --bind 127.0.0.1
+```
 
-- Lalai: semua airport digabungkan, setiap airport mempunyai board Departure dan Arrival.
-- Opsyen URL `?airport=KOD` untuk satu airport.
-- Ticker automatik memaparkan Scheduled, Delayed, Cancelled, Boarding dan Gate Change mengikut data.
-- Apabila FIDS telah membina baseline browser, perubahan penting dipaparkan sebagai highlight selama 12 jam. Pada paparan pertama yang belum mempunyai baseline, ia mula merekod keadaan semasa dan akan highlight perubahan selepas itu.
-- Tiada `displayConfigs`, pengurusan skrin, tema per skrin, rotation control atau FIDS multi-layout Phase 4.
+Kemudian buka `http://127.0.0.1:8000/`. Jangan buka `index.html` terus sebagai `file://`; ES modules dan Firebase SDK memerlukan HTTP/HTTPS origin.
 
-## Cara uji
+## Deploy Cloudflare Pages
 
-1. Terbitkan Rules v0.4.2 di Firebase Console (jika belum).
-2. Buka `airline-admin.html` dan log masuk menggunakan PIN yang disimpan di `adminAccess/shared`.
-3. Cipta beberapa aircraft, seat map, packages dan flights; gunakan **Create & add another** untuk terus memasukkan rekod.
-4. Buka `airport-admin.html`; cipta banyak airport, terminal, gate, counter dan baggage belt dengan kod unik. Pilih airport aktif yang betul sebelum mencipta facilities.
-5. Pada Airport Admin → Flight Operations, ubah gate, local status dan estimated time.
-6. Buka `fids.html` (atau `fids.html?airport=BIA`) pada peranti paparan dan biarkan halaman terus terbuka.
-7. Kembali ke Airline Admin, ubah status flight kepada delayed/cancelled atau ubah jadual. Airport Admin dan FIDS menerima status Airline melalui bacaan terus daripada `flights`.
-8. Ubah gate di Airport Admin; FIDS yang sedang terbuka perlu memaparkan Gate Change highlight dan gate terkini.
+1. Extract kandungan ZIP ke root repository `blynsairlines` yang sama.
+2. Pastikan fail sedia ada Admin dan FIDS tidak dipadam atau diganti dengan versi lama.
+3. Commit dan push ke branch yang disambungkan kepada Cloudflare Pages.
+4. Kekalkan build command kosong dan output directory `.` (repository root).
+5. Selepas deployment berjaya, buka root domain untuk Passenger Website. Halaman Admin/FIDS kekal pada URL masing-masing.
+6. Penerbitan fail `firestore.rules` ke GitHub tidak menerbitkan Rules ke Firebase. Rules mesti disalin dan diterbitkan melalui Firebase Console.
 
-## Status ujian
+## Firestore collections yang digunakan
 
-- JavaScript syntax: passed for Admin and FIDS modules.
-- HTML parsing: passed for all three entry pages.
-- CSS structural check: passed.
-- Static audit for unbounded listing: passed; no application `MAX_ROWS` or Firestore `limit()` remains.
-- Static audit for schema preservation: passed; no new Firestore collection or metadata fields are written.
-- Firebase Emulator/live Firebase and browser deployment: not run; requires the user's Firebase project and deployment environment.
+**Phase 2 (dikekalkan):** `airports`, `terminals`, `gates`, `counters`, `baggageBelts`, `aircraft`, `seatMaps`, `flights`, `flightOperations`, `faresPackages`, `staff`, serta `adminAccess/shared`.
 
-## Nota komuniti kecil
+**Phase 3:** `bookings`, `passengers`, `seatHolds`, `ticketsDocuments`, `cancellationsRefunds`.
 
-PIN Admin ialah UI gate sahaja. Oleh sebab Auth/backend tidak digunakan dan Phase 2 Rules membenarkan CRUD terus, kekalkan penggunaan dalaman dan data simulasi.
+Tiada koleksi baharu dicipta. Carian dan lookup menggunakan field tunggal supaya tidak memerlukan composite index tambahan. `bookings` menggunakan PNR sebagai document ID; `bookingId` kekal sebagai medan ID berasingan. `ticketsDocuments.referenceMetadata.flightSnapshot` menyimpan snapshot ringkas yang diperlukan untuk versi dokumen apabila flight berubah.
 
+## Data dan keselamatan — baca sebelum deploy
 
-## Revisi v0.4.3.3 — Aircraft / Seat Map / Flight Status
+Blyns Airlines kekal simulasi persendirian. Tiada Firebase Auth atau backend dibenarkan dalam blueprint. Dengan Rules direct-client tanpa Auth, Firestore **tidak boleh mengenal pasti penumpang sebenar atau mengehadkan pembaca kepada UI website**. Rules v0.5.0 membolehkan read/create/update pada lima koleksi Phase 3; query koleksi juga dibenarkan untuk lookup. Maka pengguna teknikal yang boleh mencapai projek Firebase boleh membaca atau mengubah data tersebut. PNR + surname ialah aliran lookup UI, bukan kawalan keselamatan database.
 
-- Document ID kini ditetapkan mengikut ID utama rekod, bukan ID hubungan. Seat Map disimpan menggunakan `seatMapId`; Flight disimpan menggunakan `flightId`. Ini mengelakkan rekod tersimpan di bawah ID Aircraft.
-- Pautan Seat Map ↔ Aircraft dibetulkan dan disimpan secara atomik: `seatMaps.aircraftId` sepadan dengan `aircraft.seatMapId`.
-- Pautan Flight ↔ Flight Operations menggunakan `flightId` yang sama. Airport Admin mempunyai fallback untuk rekod lama yang terdahulu tersimpan dengan `aircraftId`; apabila rekod lama diedit/disimpan semula, ia dipindahkan ke document ID yang betul.
-- Local status Airport kini menyokong `cancelled`. Ia tidak mengubah `flights.status` milik Airline.
-- Airport Admin boleh menanda **Show this operation on FIDS**. Medan `flightOperations.showOnFids` ialah boolean; medan yang tiada dianggap `true` untuk keserasian rekod lama, manakala `false` menyembunyikan operasi daripada ketiga-tiga FIDS.
-- Hanya satu medan tambahan dalam dokumen koleksi sedia ada `flightOperations` diperlukan untuk pilihan paparan; tiada koleksi baharu atau perubahan Firebase Rules.
+Gunakan nama, email, telefon dan butiran penumpang rekaan sahaja. Jangan masukkan maklumat peribadi sebenar, nombor pengenalan, passport, kad bank, kata laluan atau data sulit. Pembayaran hanyalah rekod MYR simulasi; tiada payment gateway atau wang ditolak.
 
-### Nota migrasi data lama
-Rekod Seat Map/Flight lama yang salah kunci akan dipaparkan menggunakan fallback jika pautan datanya masih tersedia. Apabila rekod berkenaan diedit dan disimpan semula, ia dimigrasikan ke primary document ID yang betul. Rekod lama yang pernah tertindih oleh rekod lain tidak boleh dipulihkan secara automatik.
+## Status ujian dan had pengesahan
 
-### Ujian v0.4.3.3
-- JavaScript syntax: passed.
-- HTML parsing: passed.
-- Firestore mock-flow: passed for linking, legacy migration, airline status lookup and FIDS cancellation/visibility rules.
-- Live Firebase and Cloudflare deployment: not executed from this environment.
+- Passenger JavaScript syntax: diperiksa secara statik.
+- HTML/CSS structural checks: diperiksa secara statik.
+- ZIP integrity: diperiksa selepas pakej dibina.
+- Firebase live CRUD, Rules publish, Cloudflare deployment dan ujian pengguna: **belum disahkan** dari persekitaran binaan ini.
+- Phase 2 juga kekal berstatus menunggu pengesahan live pengguna seperti dinyatakan dalam Blueprint v1.5; pembinaan Phase 3 tidak menaik taraf status Phase 2 secara automatik.
+
+## Rujukan
+
+Master Blueprint v1.5 bertarikh 17 Disember 2026 ialah dokumen rujukan induk. Identiti Soft Modern / Pastel Blue / White / Lavender, aliran booking, model data dan batas teknologi dikekalkan. Sejarah Phase 2 dan FIDS dikekalkan dalam fail changelog serta dokumen legacy.

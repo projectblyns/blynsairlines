@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f8ff">
+  <meta name="description" content="Blyns Airlines — a private flight simulation experience.">
+  <title>Blyns Airlines — Your journey begins here</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/css/passenger.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <script type="module" src="./assets/js/passenger-app.js"></script>
+</head>
+<body>
+  <div class="top-note"><span class="note-dot"></span> PRIVATE FLIGHT SIMULATION <span class="note-separator">·</span> FICTIONAL BOOKINGS ONLY <span class="note-separator">·</span> NO REAL PAYMENT</div>
+  <header class="site-header">
+    <a class="brand" href="./" aria-label="Blyns Airlines home" data-action="home">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 42 42"><path d="M5 24.5 37 8 25.7 36l-6.1-8.3-8.2 3.7 3.7-8.2L5 24.5Z" fill="currentColor"/><path d="m15.2 23.2 10.5-7.8-7.8 10.5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="brand-copy"><strong>BLYNS <em>AIRLINES</em></strong><small>YOUR JOURNEY, REIMAGINED</small></span>
+    </a>
+    <nav class="main-nav" aria-label="Main navigation">
+      <button class="nav-link active" data-view="home">Book a flight</button>
+      <button class="nav-link" data-view="manage">Manage booking</button>
+      <a class="nav-link" href="./fids.html">Flight information</a>
+    </nav>
+    <div class="header-right">
+      <span class="simulation-pill"><span></span> SIMULATION</span>
+      <button class="btn btn-outline btn-small" data-view="manage">Find my booking <span aria-hidden="true">↗</span></button>
+      <button class="menu-toggle" id="menu-toggle" aria-label="Open navigation" aria-expanded="false"><span></span><span></span></button>
+    </div>
+  </header>
+
+  <main>
+    <section id="home-view" class="page-view active">
+      <section class="hero-section">
+        <div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div>
+        <div class="hero-content">
+          <div class="eyebrow"><span class="eyebrow-line"></span> A DIFFERENT WAY TO TAKE OFF</div>
+          <h1>Make room for<br><span>somewhere new.</span></h1>
+          <p class="hero-lede">A little escape. A new view. Your next journey starts with a single search.</p>
+          <div class="hero-trust"><span class="trust-icon">✦</span> Thoughtfully planned journeys <span class="trust-divider">·</span> <span class="trust-icon">⌁</span> Simple, seamless booking</div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="sky-sun"></div><div class="sky-cloud cloud-a"></div><div class="sky-cloud cloud-b"></div>
+          <svg class="hero-plane" viewBox="0 0 260 180"><path d="M15 97.5 237 18l-69 144-34-43-56 24 24-56L15 97.5Z" fill="#fff"/><path d="m102 90 75-39-43 53" fill="none" stroke="#dbe8ff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 97.5 237 18" fill="none" stroke="#fff" stroke-width="2" opacity=".55"/></svg>
+          <div class="flight-path"></div><div class="art-label label-top"><span>01</span> FIND YOUR FLIGHT</div><div class="art-label label-bottom"><span>02</span> LET THE JOURNEY BEGIN</div>
+        </div>
+      </section>
+
+      <section class="search-wrap" id="flight-search">
+        <div class="search-card">
+          <div class="search-card-head"><div><div class="section-kicker">LET'S PLAN YOUR NEXT TRIP</div><h2>Where would you like to go?</h2></div><div class="trip-type">✈ <span>One-way journey</span></div></div>
+          <form id="search-form" class="search-form">
+            <div class="search-field airport-field">
+              <label for="origin">FROM</label>
+              <div class="field-with-icon"><span class="field-icon">⌖</span><select id="origin" name="origin" required><option value="">Loading airports…</option></select></div>
+              <small id="origin-hint">Choose your departure airport</small>
+            </div>
+            <button class="swap-airports" type="button" id="swap-airports" aria-label="Swap origin and destination">⇄</button>
+            <div class="search-field airport-field">
+              <label for="destination">TO</label>
+              <div class="field-with-icon"><span class="field-icon">⌖</span><select id="destination" name="destination" required><option value="">Loading airports…</option></select></div>
+              <small id="destination-hint">Choose your destination</small>
+            </div>
+            <div class="search-field date-field">
+              <label for="departure-date">DEPARTURE</label>
+              <div class="field-with-icon"><span class="field-icon">▦</span><input id="departure-date" name="date" type="date" required></div>
+              <small>Choose your travel date</small>
+            </div>
+            <div class="search-field passenger-field">
+              <label for="passenger-count">PASSENGERS</label>
+              <div class="field-with-icon"><span class="field-icon">♙</span><select id="passenger-count" name="passengers"><option value="1">1 passenger</option><option value="2">2 passengers</option><option value="3">3 passengers</option><option value="4">4 passengers</option><option value="5">5 passengers</option><option value="6">6 passengers</option><option value="7">7 passengers</option><option value="8">8 passengers</option><option value="9">9 passengers</option></select></div>
+              <small>Travelling together?</small>
+            </div>
+            <button class="btn btn-primary search-button" type="submit"><span>Search flights</span><b aria-hidden="true">→</b></button>
+          </form>
+          <div class="search-foot"><span>✦</span> All fares are shown in Malaysian Ringgit (MYR). This is a private simulation.</div>
+        </div>
+      </section>
+
+      <section class="results-section content-width" id="results-section" hidden>
+        <div class="section-title-row"><div><div class="section-kicker">YOUR FLIGHT OPTIONS</div><h2 id="results-heading">Available flights</h2><p id="results-subtitle" class="muted-copy">Choose the flight that suits your journey.</p></div><div class="result-meta" id="result-count"></div></div>
+        <div id="results-list" class="results-list"></div>
+      </section>
+
+      <section class="benefit-section content-width">
+        <div class="benefit-intro"><div class="section-kicker">THE BLYNS EXPERIENCE</div><h2>Little details.<br><span>Better journeys.</span></h2><p>Designed to make every step feel clear, calm and considered.</p></div>
+        <div class="benefit-grid">
+          <article class="benefit-card"><span class="benefit-icon icon-blue">⌕</span><h3>Find your way</h3><p>Explore available routes and flight times in one simple place.</p></article>
+          <article class="benefit-card"><span class="benefit-icon icon-lavender">▦</span><h3>Your seat, your style</h3><p>Choose your own seat or let us find a complimentary one.</p></article>
+          <article class="benefit-card"><span class="benefit-icon icon-peach">⌑</span><h3>Everything together</h3><p>Keep your itinerary, booking reference and passenger tickets together.</p></article>
+        </div>
+      </section>
+
+      <section class="manage-banner content-width">
+        <div class="manage-banner-icon">✈</div><div><div class="section-kicker">ALREADY BOOKED?</div><h2>Your trip is just a few details away.</h2><p>Look up your booking with your reference and passenger surname.</p></div><button class="btn btn-dark" data-view="manage">Manage booking <span>→</span></button>
+      </section>
+      <section class="help-section content-width" id="help">
+        <div class="help-intro"><div class="section-kicker">A LITTLE HELP BEFORE YOU GO</div><h2>Good to know.</h2><p>Everything here belongs to a private flight simulation.</p></div>
+        <div class="help-list">
+          <details><summary>Is Blyns Airlines a real airline?</summary><p>No. This is a private simulation project, not an actual airline or travel service. Tickets and QR codes are fictional and cannot be used for real-world travel or airport entry.</p></details>
+          <details><summary>Will I be charged real money?</summary><p>No. The payment step only records a simulated transaction in MYR. It does not request bank details, card numbers or payment credentials.</p></details>
+          <details><summary>What passenger details should I enter?</summary><p>Use fictional names, email addresses and phone numbers only. Do not enter real identity, passport, financial or confidential information.</p></details>
+          <details><summary>How do I retrieve or cancel a booking?</summary><p>Keep the PNR shown after booking. Open Manage Booking and enter that reference with the lead passenger's surname. A cancellation/refund action creates a simulated request for Admin review; it does not immediately cancel a real trip or return money.</p></details>
+          <details><summary>How long are seats reserved during checkout?</summary><p>Selected seats are held for eight minutes. Complete the checkout before the timer expires, otherwise return to seat selection and reserve again.</p></details>
+        </div>
+      </section>
+    </section>
+
+    <section id="booking-view" class="page-view" hidden>
+      <div class="booking-top content-width"><button class="back-link" id="booking-back">← Back to flights</button><div class="booking-top-meta"><span class="secure-dot"></span> PRIVATE SIMULATION CHECKOUT <span class="meta-divider">·</span> <span id="hold-countdown">No seat held</span></div></div>
+      <div class="booking-layout content-width">
+        <div class="booking-main">
+          <div class="booking-heading"><div class="section-kicker">COMPLETE YOUR JOURNEY</div><h1 id="booking-title">Let's get you on board.</h1><p id="booking-subtitle">A few simple steps and your journey is set.</p></div>
+          <ol class="stepper" id="booking-stepper" aria-label="Booking progress">
+            <li class="current"><span>1</span><small>Package</small></li><li><span>2</span><small>Seat</small></li><li><span>3</span><small>Extras</small></li><li><span>4</span><small>Passengers</small></li><li><span>5</span><small>Review</small></li><li><span>6</span><small>Payment</small></li>
+          </ol>
+          <div id="booking-step-content" class="step-content"></div>
+        </div>
+        <aside class="booking-aside" id="booking-summary"></aside>
+      </div>
+    </section>
+
+    <section id="manage-view" class="page-view" hidden>
+      <div class="page-hero-small"><div class="content-width"><div class="section-kicker">YOUR JOURNEY, ALL IN ONE PLACE</div><h1>Manage your booking.</h1><p>Retrieve your booking details, review your itinerary or request a simulated cancellation. <a href="./#help" class="text-link">Read help & FAQ ↗</a></p></div></div>
+      <div class="manage-layout content-width">
+        <section class="lookup-card">
+          <div class="lookup-icon">⌕</div><div class="section-kicker">BOOKING LOOKUP</div><h2>Welcome back, traveller.</h2><p>Enter your booking reference (PNR) and the lead passenger's surname to continue.</p>
+          <form id="lookup-form" class="lookup-form"><label for="lookup-pnr">BOOKING REFERENCE</label><input id="lookup-pnr" name="pnr" type="text" placeholder="e.g. BL7K2Q9P" autocomplete="off" required maxlength="12"><label for="lookup-surname">LEAD PASSENGER SURNAME</label><input id="lookup-surname" name="surname" type="text" placeholder="Enter surname" autocomplete="family-name" required><button class="btn btn-primary btn-block" type="submit">Find my booking <span>→</span></button></form>
+          <div class="lookup-note"><span>ⓘ</span> Use the fictional passenger details entered when the booking was created.</div>
+        </section>
+        <section class="manage-side-note"><div class="mini-plane">✈</div><div class="section-kicker">NEED A LITTLE HELP?</div><h2>We keep the important things close.</h2><p>Your PNR is the key to your booking. You can use it to view your itinerary, retrieve your passenger tickets and submit a cancellation or refund request.</p><a href="./fids.html" class="text-link">View flight information <span>↗</span></a></section>
+      </div>
+      <div id="manage-result" class="content-width manage-result" aria-live="polite"></div>
+    </section>
+
+    <section id="confirmation-view" class="page-view" hidden>
+      <div class="confirmation-shell content-width" id="confirmation-content"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><div class="footer-main content-width"><a class="brand footer-brand" href="./" data-action="home"><span class="brand-mark"><svg viewBox="0 0 42 42"><path d="M5 24.5 37 8 25.7 36l-6.1-8.3-8.2 3.7 3.7-8.2L5 24.5Z" fill="currentColor"/></svg></span><span class="brand-copy"><strong>BLYNS <em>AIRLINES</em></strong><small>YOUR JOURNEY, REIMAGINED</small></span></a><div class="footer-links"><a href="./fids.html">Flight information</a><a href="./#help">Help & FAQ</a><button data-view="manage">Manage booking</button></div></div><div class="footer-bottom content-width"><span>© 2026 Blyns Airlines. A private simulation project.</span><span>Not an actual airline · No real travel service · No real payments</span></div></footer>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="busy-overlay" class="busy-overlay" hidden><div class="busy-card"><div class="spinner"></div><strong id="busy-title">One moment…</strong><span id="busy-message">Preparing your journey.</span></div></div>
+</body>
+</html>

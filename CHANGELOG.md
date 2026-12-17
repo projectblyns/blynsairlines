@@ -62,3 +62,27 @@ Hanya pembaikan hubungan data Aircraft/Seat Map/Flight/Flight Operations serta p
 - CSS structural check: passed (tiada CSS berubah).
 - Firestore mock-flow: passed — canonical document keys, reciprocal Seat Map/Aircraft link, legacy Seat Map migration, legacy Flight/Flight Operation migration, local cancellation and FIDS visibility.
 - Firebase live and deployed browser verification: pending user test.
+
+
+# Phase 3 Passenger Website v0.1.0 — 17 December 2026
+
+## Added
+- Root Passenger Website homepage and responsive Soft Modern UI.
+- Live Firestore flight search using existing Phase 2 airport, flight, aircraft, seat map, fare package and departure operation records.
+- Six-step booking flow: package, seat, extras, passenger details, review and simulated payment.
+- Automatic complimentary seat assignment and manually selected seats with configured seat fees.
+- Eight-minute Firestore seat holds with transactional availability re-check before booking completion.
+- Group booking with one PNR and a unique Ticket Number / QR for each passenger.
+- In-browser PDF booking receipt and individual e-ticket/itinerary documents.
+- PNR + lead surname booking retrieval, passenger ticket display, departure operation status, cancellation/refund request and document version refresh after a flight schedule/route/aircraft change.
+- Firestore Rules v0.5.0 preserving Phase 2 collections and enabling Phase 3 collections; Phase 4–7 collections remain denied.
+- Windows local preview launcher and Phase 3 documentation.
+
+## Preserved
+- Existing Airline Admin, Airport Admin and shared Admin/Firebase modules.
+- Existing Pre-Phase FIDS HTML/CSS baseline; FIDS v0.4.3.4 integration JS is retained.
+- Existing Firebase project, configuration and direct SDK architecture.
+
+## Verification
+- Static syntax, HTML/CSS structure and ZIP integrity checks performed.
+- Firebase live, Rules publish, Cloudflare deployment and user/end-to-end tests are not verified by this build.

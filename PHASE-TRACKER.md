@@ -1,59 +1,28 @@
-# PHASE TRACKER — Blyns Airlines
+# Blyns Airlines — Phase Tracker
 
-**Build:** Admin v0.4.3.3 · 17 Disember 2026
+Last updated: 17 December 2026
 
-## Phase 1 — Foundation
+| Phase | Scope | Build status | Verification status |
+|---|---|---|---|
+| 1 | Foundation | Base structure and Firebase setup available | Live verification still requires owner confirmation |
+| 2 | Airline & Airport Management | Admin v0.4.3.3 and Pre-Phase FIDS integration v0.4.3.4 available | Firebase live CRUD/end-to-end not confirmed |
+| 3 | Passenger Website | v0.1.0 package built; booking, seat, simulated payment, PNR, ticket/PDF and manage booking implemented | Static checks only; Firestore Rules v0.5.0 must be published and live/user tests remain |
+| 4 | Full Airport LCD / FIDS | Not started; Pre-Phase FIDS is a limited earlier exception | Not tested as Phase 4 |
+| 5 | Staff Portal | Not started | Not tested |
+| 6 | Self-Service Kiosk | Not started; print/tag workflow still deferred | Not tested |
+| 7 | Integration & Testing | Not started | Not tested |
 
-- [x] Single Firebase project `blynsairsystem` and direct Web SDK configuration.
-- [x] Admin shared PIN UI gate (no Firebase Authentication).
-- [x] Shared Firestore schema and collection names retained.
+## Phase 3 v0.1.0 included work
 
-## Phase 2 — Airline & Airport Management
+- `index.html`, `assets/css/passenger.css`, `assets/js/passenger-app.js`.
+- Combined Firestore Rules v0.5.0 preserving Phase 2 permissions while enabling Phase 3 booking collections.
+- Booking flow and passenger-facing documents as defined in Master Blueprint v1.5.
+- Documentation and local launcher.
 
-- [x] Airline Admin portal.
-- [x] Airport Admin portal.
-- [x] Multiple record creation flow (`Create & add another`).
-- [x] No artificial 250-record list cap.
-- [x] Multi-airport / multi-terminal / multi-gate / multi-counter / multi-belt support.
-- [x] Gate/Counter/Belt IDs scoped by Airport + Terminal + resource code.
-- [x] Airport Admin reads Airline-owned `flights.status` live via `flightId`.
-- [x] Correct document primary keys for seatMaps and flights; retain fallback/repair for legacy records.
-- [x] Aircraft ↔ Seat Map reciprocal link save/migration.
-- [x] Airport local `cancelled` status and per-operation FIDS show/hide control.
-- [x] Airport local status remains in `flightOperations.status`.
-- [ ] Live Firebase CRUD verification by user.
-- [ ] End-to-end verification of aircraft, seat map, flights and linked airport operations.
+## Outstanding owner-side checks
 
-## Pre-Phase FIDS — limited approved utility
-
-- [x] Standalone `fids.html` read-only page.
-- [x] Combined Arrival and Departure boards for all airports.
-- [x] Optional one-airport filter via URL query string.
-- [x] Direct Firebase live snapshots; existing collections only.
-- [x] Dark readable design and automatically sliding ticker.
-- [x] Highlight changes to flight status/schedule/route/aircraft and airport gate/status/time/counter/belt via browser baseline.
-- [ ] Live Firebase/browser verification by user.
-
-## Phase 3 — Passenger Website
-
-- [ ] Not started.
-
-## Phase 4 — Full Airport LCD / FIDS
-
-- [ ] Not started. Pre-Phase FIDS does not replace this phase.
-
-## Phase 5 — Staff Portal
-
-- [ ] Not started.
-
-## Phase 6 — Self-Service Kiosk
-
-- [ ] Not started.
-
-## Phase 7 — Integration & Testing
-
-- [ ] Not started.
-
-## Current delivery status
-
-Code package v0.4.3.3 created and checked with syntax, static checks and a Firestore mock-flow. Live Firebase and deployment tests remain pending. Scope in this revision is limited to the requested Aircraft/Seat Map/Flight linkage and Airport/FIDS status visibility fixes.
+1. Confirm Phase 2 records and relationships in the live `blynsairsystem` project.
+2. Publish Rules v0.5.0 manually in Firebase Console.
+3. Test booking, group passengers, seat contention between two browsers, PNR lookup, cancellation request and flight-change document versioning.
+4. Push the package to the connected GitHub branch and confirm Cloudflare Pages deployment success.
+5. Record actual user test results before marking Phase 3 complete.
