@@ -1,139 +1,469 @@
-:root{
-  color-scheme:dark;
-  --bg:#050b14;--panel:#0a1422;--panel-2:#0e1b2c;--panel-3:#12243a;
-  --line:#1b3149;--line-soft:#14263a;--text:#f3f7fc;--muted:#a1b3c8;--dim:#70849d;
-  --cyan:#86d9e8;--blue:#9ec7f7;--violet:#c0b5ff;--amber:#ffd17b;--green:#9ce2bc;--red:#ff969d;
-  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+:root {
+  color-scheme: dark;
+  --bg: #07111d;
+  --panel: #0b1928;
+  --panel-2: #102338;
+  --line: #29415a;
+  --line-soft: #1a3046;
+  --text: #f3f7fc;
+  --muted: #9fb2c7;
+  --dim: #71869c;
+  --cyan: #9ce4ee;
+  --violet: #c8c0ff;
+  --amber: #ffd65f;
+  --green: #8ce0b4;
+  --red: #ff9da5;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
 }
-*{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:var(--sans)}
-body{min-height:100vh;background:linear-gradient(145deg,#050b14 0%,#081321 48%,#050b14 100%)}
-button,select{font:inherit}
-.fids-shell{width:100%;max-width:2200px;min-height:100vh;margin:0 auto;padding:0 28px;display:flex;flex-direction:column}
-.fids-header{min-height:82px;display:flex;align-items:center;justify-content:space-between;gap:24px;border-bottom:1px solid var(--line);flex-shrink:0}
-.brand-lockup{display:flex;align-items:center;gap:13px;text-decoration:none;color:inherit;flex-shrink:0}
-.brand-mark{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:linear-gradient(145deg,#1d3b59,#102237);border:1px solid #385b7a;color:#d5f2f5;font-size:22px;font-weight:900;box-shadow:0 5px 18px #0005}
-.brand-copy strong{display:block;font-size:15px;font-weight:850;letter-spacing:2.4px;line-height:1.1}
-.brand-copy small{display:block;margin-top:5px;color:#8fa5bd;font:10px var(--mono);letter-spacing:1.5px}
-.header-tools{display:flex;align-items:center;justify-content:flex-end;gap:13px;min-width:0}
-.airport-picker{height:43px;display:flex;align-items:center;gap:9px;padding:0 11px;border:1px solid #2b435e;border-radius:8px;background:#0c1a2a;white-space:nowrap}
-.airport-picker>span{font:800 10px var(--mono);letter-spacing:1px;color:#9bb0c8}
-.airport-picker select{max-width:270px;min-width:145px;height:35px;border:0;outline:0;background:transparent;color:#f2f6fc;font-weight:750;font-size:14px;cursor:pointer}
-.airport-picker select option{background:#0b1726;color:#f2f6fc}
-.refresh-button{height:42px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 13px;border:1px solid #2b435e;border-radius:8px;background:#0e1d2e;color:#dce8f5;font-size:12px;font-weight:700;cursor:pointer;transition:background .18s,border-color .18s}
-.refresh-button:hover{background:#172b41;border-color:#52718f}
-.refresh-button span:first-child{font-size:19px;line-height:1}.refresh-button .refreshing{animation:spin .8s linear infinite}
-.refresh-button:active span:first-child{transform:rotate(90deg)}
-.view-links{display:flex;align-items:center;gap:4px;padding:4px;border:1px solid #1c3047;border-radius:9px;background:#081321}
-.view-links a{padding:7px 10px;color:#8fa3bb;text-decoration:none;border-radius:6px;font:700 10px var(--mono);letter-spacing:.4px;white-space:nowrap}
-.view-links a:hover{color:#fff;background:#13253a}
-.view-links a.active{color:#e7f8fb;background:#1c384d}
-.header-meta{display:flex;align-items:center;gap:13px;color:#d1ddeb;font:12px var(--mono);white-space:nowrap}
-.live-indicator{display:flex;align-items:center;gap:8px;color:var(--green);font-size:10px;font-weight:800;letter-spacing:1px}
-.live-indicator i,.pulse-dot{width:8px;height:8px;display:inline-block;border-radius:50%;background:#75d6a7;box-shadow:0 0 0 4px #75d6a71c;animation:pulse 2s infinite}
-.ticker{height:46px;display:flex;align-items:center;flex-shrink:0;background:#0d1b2b;border:1px solid #233b55;border-top:0;border-radius:0 0 9px 9px;overflow:hidden}
-.ticker-label{align-self:stretch;display:flex;align-items:center;padding:0 17px;background:#b98538;color:#101722;font:900 10px var(--mono);letter-spacing:1px;white-space:nowrap}
-.ticker-window{min-width:0;overflow:hidden;flex:1}
-.ticker-track{display:flex;align-items:center;gap:72px;width:max-content;white-space:nowrap;animation:marquee 44s linear infinite;padding-left:28px;color:#ecf3fb;font:13px var(--mono);letter-spacing:.2px}
-.ticker-track:hover{animation-play-state:paused}
-.ticker-item{display:inline-flex;align-items:center;gap:7px}
-.ticker-item b{color:#b9dce8;font-weight:900}
-.ticker-item.cancelled b{color:var(--red)}.ticker-item.delayed b,.ticker-item.gate-change b{color:var(--amber)}.ticker-item.boarding b{color:var(--green)}
-.fids-main{display:flex;flex:1;min-height:0;flex-direction:column;padding:20px 0 12px}
-.fids-heading{min-height:74px;display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:15px;flex-shrink:0}
-.eyebrow{font:900 10px var(--mono);letter-spacing:2px;color:var(--cyan)}
-h1{margin:5px 0 3px;font-size:clamp(29px,2.8vw,44px);line-height:1.02;letter-spacing:-1.5px;font-weight:850}
-h1 span{color:var(--cyan);font-weight:500}
-h1.single-title{font-size:clamp(34px,3.4vw,52px)}
-.airport-heading{margin-top:5px;color:#afc2d7;font-size:14px;font-weight:650;letter-spacing:.15px}
-.display-meta{display:flex;align-items:center;gap:10px;color:#a8bad0;font:10px var(--mono);letter-spacing:.65px;white-space:nowrap}
-.connection-alert{flex-shrink:0;margin:0 0 12px;padding:12px 15px;border:1px solid #80505b;background:#281b27;color:#ffb9bf;border-radius:8px;font-size:13px}
-.hidden{display:none!important}
-.airport-boards{display:grid;min-height:0;flex:1;gap:16px}
-.airport-boards.combined-view{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.airport-boards.single-view{grid-template-columns:minmax(0,1fr)}
-.board{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border:1px solid #243a53;border-radius:12px;background:linear-gradient(180deg,#0c1929 0%,#081321 100%);box-shadow:0 10px 30px #0003}
-.single-view .board-head{height:69px;padding:0 25px}
-.single-view .board-title{font-size:21px;letter-spacing:2px}
-.single-view .board-count{font-size:13px}
-.single-view th{height:52px;font-size:13px;padding:12px 16px}
-.single-view td{height:91px;padding:13px 16px}
-.single-view .flight-cell strong{font-size:30px}
-.single-view .route-cell{font-size:27px}
-.single-view .time-cell strong{font-size:35px}
-.single-view .facility-cell strong{font-size:30px}
-.single-view .status-pill{min-height:36px;padding:8px 13px;font-size:15px}
-.single-view .status-cell .update-flag{font-size:10px}
-.single-view .status-cell .update-detail{font-size:11px}
-.board-head{height:57px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 20px;border-bottom:1px solid #263d55;background:linear-gradient(90deg,#142940,#0d1d30);flex-shrink:0}
-.board-title{display:flex;align-items:center;gap:11px;font:900 17px var(--mono);letter-spacing:1.7px}
-.board-title:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 14px currentColor}
-.board-title.departure{color:#b2e5f0}.board-title.arrival{color:#c7baff}
-.board-count{color:#a1b4c9;font:700 11px var(--mono);letter-spacing:.6px}
-.table-scroll{min-height:0;flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:#2c4763 transparent}
-table{width:100%;border-collapse:collapse;table-layout:fixed}
-th{height:43px;padding:9px 12px;background:#091523;color:#91a8c1;text-align:left;font:800 10px var(--mono);letter-spacing:.7px;white-space:nowrap;border-bottom:1px solid #1c3047}
-td{height:76px;padding:10px 12px;border-top:1px solid #172a3e;color:#e3ebf5;font-size:16px;vertical-align:middle}
-tbody tr:first-child td{border-top:0}
-.flight-cell strong{display:block;color:#fff;font:850 23px var(--mono);letter-spacing:-.4px;line-height:1.05}
-.flight-cell small{display:block;margin-top:5px;color:#9bacc1;font:10px var(--mono);letter-spacing:.3px}
-.route-cell{color:#eef5fc;font:800 18px var(--mono);letter-spacing:.3px}
-.time-cell strong{display:block;color:#fff;font:850 25px var(--mono);letter-spacing:-.5px;line-height:1.05}
-.time-cell small{display:block;margin-top:5px;color:#96abc2;font:10px var(--mono);letter-spacing:.2px}.scheduled-note{display:inline-block;margin-left:5px;color:#8096ad;font-size:9px}
-.facility-cell strong{display:block;color:#fff;font:850 23px var(--mono);line-height:1.05}
-.facility-cell small{display:block;margin-top:5px;color:#9eb2c9;font:10px var(--mono);letter-spacing:.2px}
-.status-cell{white-space:normal}
-.status-pill{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:6px 10px;border-radius:6px;background:#20364b;color:#e2ebf5;font:850 12px var(--mono);letter-spacing:.3px;text-transform:uppercase;text-align:center;line-height:1.1}
-.status-pill.scheduled{background:#183849;color:#aee5f0}.status-pill.cancelled{background:#512631;color:#ffb0b5}.status-pill.delayed{background:#523e21;color:#ffdda0}.status-pill.boarding,.status-pill.check-in-open,.status-pill.final-call{background:#203b62;color:#c0d8ff}.status-pill.arrived,.status-pill.departed,.status-pill.completed{background:#1b4437;color:#b1f0cf}.status-pill.gate-change{background:#174a53;color:#a9f2f2}.status-pill.check-in-closed,.status-pill.gate-closed{background:#3a334d;color:#d3caff}
-.status-cell .update-flag{display:block;margin-top:6px;color:#ffd17b;font:900 9px var(--mono);letter-spacing:.8px}
-.status-cell .update-detail{display:block;margin-top:3px;color:#e0c88f;font:10px var(--mono);line-height:1.25;white-space:normal}
-.alert-row{background:linear-gradient(90deg,#2b281c7a,transparent 90%)}.alert-row.cancelled{background:linear-gradient(90deg,#48232c9c,transparent 92%)}.alert-row.gate-change{background:linear-gradient(90deg,#173b447a,transparent 92%)}
-.empty-board{min-height:170px;display:grid;place-items:center;padding:30px 18px;color:#9aacc1;font:800 15px var(--mono);letter-spacing:1px;text-align:center}
-.loading-card{min-height:220px;display:grid;place-items:center;padding:35px;text-align:center;background:#0b1828;border:1px solid var(--line);border-radius:10px;color:#b1c0d2;font-size:15px}
-.fids-footer{min-height:33px;display:flex;justify-content:space-between;align-items:center;gap:15px;border-top:1px solid #192b3e;color:#70859e;font:9px var(--mono);letter-spacing:.55px;flex-shrink:0}
-@keyframes marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
-@keyframes spin{to{transform:rotate(360deg)}}
-@media(min-width:1200px) and (min-height:680px){
-  .fids-shell{height:100vh;min-height:680px;overflow:hidden}
-  .table-scroll{overflow-y:auto;overflow-x:hidden}
+
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body {
+  background: #050d17;
+  color: var(--text);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
 }
-@media(max-width:1300px){
-  .fids-shell{padding:0 17px}
-  .header-tools{gap:8px}
-  .view-links a{padding:7px 8px;font-size:9px}
-  .airport-picker select{min-width:120px;max-width:195px;font-size:12px}
-  .header-meta{gap:8px;font-size:10px}
-  .board-title{font-size:14px}
-  td{padding:9px 8px}
-  .flight-cell strong{font-size:20px}.route-cell{font-size:15px}.time-cell strong{font-size:22px}.facility-cell strong{font-size:20px}
+button, select { font: inherit; }
+
+.fids-shell {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 0.9vh, 12px);
+  padding: clamp(8px, 1.2vw, 18px) clamp(9px, 1.35vw, 22px) clamp(7px, 0.9vh, 12px);
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% -30%, #18344f 0%, transparent 62%),
+    linear-gradient(145deg, #07111d 0%, #091725 52%, #060e18 100%);
 }
-@media(max-width:980px){
-  .fids-shell{height:auto;min-height:100vh;overflow:visible;padding:0 14px}
-  .fids-header{align-items:flex-start;flex-direction:column;padding:14px 0;gap:13px}
-  .header-tools{width:100%;justify-content:space-between;flex-wrap:wrap}
-  .header-meta{margin-left:auto}
-  .fids-main{min-height:calc(100vh - 220px)}
-  .airport-boards.combined-view{grid-template-columns:1fr}
-  .board{min-height:390px}
-  .table-scroll{overflow:auto}
+
+.fids-topbar {
+  min-height: clamp(48px, 7.2vh, 76px);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 clamp(2px, 0.35vw, 6px) clamp(7px, 0.85vh, 11px);
+  border-bottom: 1px solid #263c53;
 }
-@media(max-width:600px){
-  .fids-shell{padding:0 9px}.fids-header{padding:11px 0}
-  .brand-mark{width:36px;height:36px;font-size:19px}.brand-copy strong{font-size:12px}.brand-copy small{font-size:8px}
-  .header-tools{gap:7px}.airport-picker{height:39px;padding:0 8px}.airport-picker>span{font-size:8px}.airport-picker select{min-width:100px;max-width:135px;font-size:11px}
-  .refresh-button{height:39px;padding:0 9px;font-size:10px}.refresh-button span:first-child{font-size:17px}
-  .view-links{order:3;width:100%;justify-content:center}.view-links a{flex:1;text-align:center}
-  .header-meta{font-size:9px}.live-indicator{font-size:8px}
-  .ticker{height:39px}.ticker-label{padding:0 9px;font-size:8px}.ticker-track{font-size:10px;gap:42px}
-  .fids-main{padding:15px 0 10px}.fids-heading{min-height:65px;align-items:flex-start}.eyebrow{font-size:8px}h1{font-size:30px}.airport-heading{font-size:11px}.display-meta{font-size:8px}
-  .board{min-height:340px}.board-head{height:46px;padding:0 12px}.board-title{font-size:12px}.board-count{font-size:9px}
-  .single-view .board-head{height:51px;padding:0 12px}.single-view .board-title{font-size:13px}.single-view .board-count{font-size:9px}
-  .single-view th{height:38px;font-size:9px;padding:8px}.single-view td{height:70px;padding:8px}
-  .single-view .flight-cell strong{font-size:20px}.single-view .route-cell{font-size:15px}.single-view .time-cell strong{font-size:22px}.single-view .facility-cell strong{font-size:20px}.single-view .status-pill{min-height:27px;padding:6px 9px;font-size:10px}
-  table{min-width:620px}th{height:36px;font-size:9px}td{height:66px;padding:8px}
-  .flight-cell strong{font-size:19px}.route-cell{font-size:15px}.time-cell strong{font-size:21px}.facility-cell strong{font-size:19px}.status-pill{min-height:27px;font-size:10px}
-  .fids-footer{padding:9px 0;flex-direction:column;align-items:flex-start;font-size:8px}
+.airport-title {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: clamp(9px, 1.1vw, 16px);
+  margin: 0;
+  font-size: clamp(19px, 2.1vw, 32px);
+  line-height: 1.05;
+  font-weight: 850;
+  letter-spacing: -0.65px;
 }
-@media(prefers-reduced-motion:reduce){.ticker-track,.live-indicator i,.pulse-dot{animation:none}}
+.airport-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.airport-code {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: 1px solid #4b6b86;
+  border-radius: 5px;
+  background: #13283b;
+  color: #c8eaf0;
+  font: 900 clamp(11px, 1.05vw, 15px)/1 var(--mono);
+  letter-spacing: 1px;
+}
+.topbar-tools {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: clamp(8px, 1.1vw, 17px);
+}
+.airport-picker { display: inline-flex; align-items: center; }
+.airport-picker select {
+  width: clamp(74px, 7.5vw, 112px);
+  height: clamp(28px, 3.7vh, 36px);
+  padding: 0 7px;
+  border: 1px solid #38536e;
+  border-radius: 5px;
+  outline: none;
+  background: #0d1d2d;
+  color: #dce8f4;
+  font: 800 clamp(10px, 0.85vw, 12px) var(--mono);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.airport-picker select:focus-visible { border-color: #a9dbe7; box-shadow: 0 0 0 2px #9ce4ee30; }
+.airport-picker option { background: #0b1928; color: #f3f7fc; }
+.live-clock {
+  display: flex;
+  align-items: center;
+  gap: clamp(7px, 0.9vw, 13px);
+  color: #c6d3e1;
+  font: 700 clamp(10px, 0.9vw, 13px) var(--mono);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.live-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #a9e8c8;
+  font: 900 10px var(--mono);
+  letter-spacing: 1px;
+}
+.live-indicator i {
+  width: 7px;
+  height: 7px;
+  display: inline-block;
+  border-radius: 50%;
+  background: #70dba3;
+  box-shadow: 0 0 0 4px #70dba322;
+  animation: pulse 2s infinite;
+}
+
+.fids-main, .airport-boards { min-height: 0; }
+.airport-boards {
+  flex: 1 1 auto;
+  display: grid;
+  min-height: 0;
+  gap: clamp(8px, 1vw, 16px);
+  overflow: hidden;
+}
+.airport-boards.combined-view { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.airport-boards.single-view { grid-template-columns: minmax(0, 1fr); }
+.board {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #29425c;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #0b1928 0%, #081421 100%);
+  box-shadow: 0 8px 26px #0003;
+}
+.board-head {
+  min-height: clamp(36px, 5vh, 50px);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 clamp(10px, 1.1vw, 18px);
+  border-bottom: 1px solid #2b435b;
+  background: linear-gradient(90deg, #142a40, #0e2032);
+}
+.board-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font: 900 clamp(12px, 1.15vw, 17px) var(--mono);
+  letter-spacing: clamp(0.6px, 0.15vw, 1.8px);
+}
+.board-title::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 12px currentColor;
+}
+.board-title.departure { color: #b6eaf2; }
+.board-title.arrival { color: #d0c8ff; }
+.board-count {
+  min-width: 0;
+  color: #b3c3d4;
+  text-align: right;
+  white-space: nowrap;
+  font: 750 clamp(9px, 0.76vw, 11px) var(--mono);
+  letter-spacing: 0.25px;
+  font-variant-numeric: tabular-nums;
+}
+.table-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.fids-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.fids-table thead { height: clamp(31px, 4.1vh, 42px); }
+.fids-table th {
+  height: clamp(31px, 4.1vh, 42px);
+  padding: 5px clamp(5px, 0.7vw, 11px);
+  border-bottom: 1px solid #253b51;
+  background: #091522;
+  color: #9fb4c9;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 850 clamp(8px, 0.72vw, 11px) var(--mono);
+  letter-spacing: clamp(0px, 0.055vw, 0.75px);
+}
+.fids-table td {
+  height: clamp(43px, 6.4vh, 70px);
+  padding: 5px clamp(5px, 0.7vw, 11px);
+  border-top: 1px solid #1a2d41;
+  color: #e7eef6;
+  vertical-align: middle;
+  overflow: hidden;
+  font-size: clamp(10px, 0.92vw, 15px);
+}
+.fids-table tbody tr:first-child td { border-top: 0; }
+.fids-table tr[hidden] { display: none !important; }
+.flight-cell strong, .facility-cell strong, .time-cell strong {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fff;
+  font-family: var(--mono);
+  font-weight: 900;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.flight-cell strong { font-size: clamp(12px, 1.45vw, 22px); letter-spacing: -0.45px; }
+.route-cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #eef5fc;
+  font: 850 clamp(11px, 1.12vw, 18px) var(--mono);
+}
+.time-cell strong { font-size: clamp(13px, 1.55vw, 24px); letter-spacing: -0.55px; }
+.time-cell small, .facility-cell small {
+  display: block;
+  max-width: 100%;
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #96abc1;
+  font: 700 clamp(8px, 0.65vw, 10px) var(--mono);
+}
+.scheduled-note { color: #8298ae; font-size: 0.9em; }
+.facility-cell strong { font-size: clamp(11px, 1.25vw, 20px); }
+.counter-cell strong { font-size: clamp(10px, 1.05vw, 16px); }
+.status-cell { white-space: normal; }
+.status-pill {
+  max-width: 100%;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px clamp(5px, 0.6vw, 9px);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: #20364b;
+  color: #e2ebf5;
+  text-align: center;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  font: 900 clamp(8px, 0.76vw, 11px)/1.15 var(--mono);
+  letter-spacing: 0.1px;
+}
+.status-pill.scheduled { background: #173849; color: #b4e9f0; }
+.status-pill.cancelled { background: #512631; color: #ffb5bc; }
+.status-pill.delayed { background: #523e21; color: #ffe0a1; }
+.status-pill.boarding, .status-pill.check-in-open, .status-pill.final-call { background: #203b62; color: #c6dcff; }
+.status-pill.arrived, .status-pill.departed, .status-pill.completed { background: #1b4437; color: #b1f0cf; }
+.status-pill.gate-change { background: #174a53; color: #b0f5f2; }
+.status-pill.check-in-closed, .status-pill.gate-closed { background: #3a334d; color: #d8ceff; }
+
+/* Important changes are marked on the whole row, not by a long text block. */
+.fids-table tr.important-update td {
+  background-color: #7b63151a;
+  box-shadow: inset 0 2px 0 #edc64e, inset 0 -2px 0 #edc64e;
+}
+.fids-table tr.important-update td:first-child { box-shadow: inset 2px 0 0 #edc64e, inset 0 2px 0 #edc64e, inset 0 -2px 0 #edc64e; }
+.fids-table tr.important-update td:last-child { box-shadow: inset -2px 0 0 #edc64e, inset 0 2px 0 #edc64e, inset 0 -2px 0 #edc64e; }
+.fids-table tr.important-update td:first-child:last-child { box-shadow: inset 2px 0 0 #edc64e, inset -2px 0 0 #edc64e, inset 0 2px 0 #edc64e, inset 0 -2px 0 #edc64e; }
+.fids-table tr.alert-row.cancelled td { background-color: #6b22251c; }
+.fids-table tr.alert-row.delayed td { background-color: #75511a1c; }
+
+.empty-board {
+  min-height: clamp(70px, 13vh, 150px);
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  color: #9aadc1;
+  text-align: center;
+  font: 850 clamp(11px, 1vw, 15px) var(--mono);
+  letter-spacing: 0.65px;
+}
+.loading-card {
+  min-height: 0;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: #b8c8d8;
+  text-align: center;
+  font-size: 14px;
+}
+.connection-alert {
+  position: absolute;
+  z-index: 10;
+  top: clamp(57px, 8vh, 86px);
+  left: 50%;
+  width: min(720px, calc(100% - 28px));
+  max-height: 18vh;
+  overflow: hidden;
+  transform: translateX(-50%);
+  padding: 9px 13px;
+  border: 1px solid #8e4d58;
+  border-radius: 5px;
+  background: #2b1d29;
+  color: #ffc1c6;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.hidden { display: none !important; }
+
+.ticker {
+  height: clamp(30px, 4.3vh, 42px);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid #344b62;
+  border-radius: 5px;
+  background: #0d1c2b;
+}
+.ticker-label {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 0 clamp(9px, 1.05vw, 16px);
+  background: #b68b36;
+  color: #111923;
+  white-space: nowrap;
+  font: 950 clamp(8px, 0.72vw, 10px) var(--mono);
+  letter-spacing: 0.65px;
+}
+.ticker-window { min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.ticker-track {
+  width: max-content;
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  gap: clamp(32px, 4.2vw, 66px);
+  padding-left: 24px;
+  color: #eaf1f8;
+  white-space: nowrap;
+  animation: marquee 48s linear infinite;
+  font: 750 clamp(9px, 0.82vw, 12px) var(--mono);
+}
+.ticker-track:hover { animation-play-state: paused; }
+.ticker-item { display: inline-flex; align-items: center; gap: 7px; }
+.ticker-item b { color: #c1e5eb; font-weight: 950; }
+.ticker-item.cancelled b { color: var(--red); }
+.ticker-item.delayed b, .ticker-item.gate-change b { color: var(--amber); }
+.ticker-item.boarding b { color: var(--green); }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.42; } }
+
+@media (max-width: 900px) {
+  .airport-boards.combined-view { grid-template-columns: minmax(0, 1fr); }
+  .airport-boards.combined-view.mobile-rotating .board { display: none; }
+  .airport-boards.combined-view.mobile-rotating .board.mobile-active { display: flex; }
+  .airport-boards.combined-view.mobile-rotating .board.mobile-active .flight-cell strong { font-size: clamp(15px, 2.5vw, 23px); }
+  .airport-boards.combined-view.mobile-rotating .board.mobile-active .route-cell { font-size: clamp(13px, 2vw, 19px); }
+  .airport-boards.combined-view.mobile-rotating .board.mobile-active .time-cell strong { font-size: clamp(16px, 2.55vw, 25px); }
+  .airport-boards.combined-view.mobile-rotating .board.mobile-active .facility-cell strong { font-size: clamp(13px, 2vw, 20px); }
+  .fids-table th { font-size: clamp(9px, 1.15vw, 12px); }
+  .fids-table td { padding-left: clamp(7px, 1vw, 12px); padding-right: clamp(7px, 1vw, 12px); }
+  .flight-cell strong { font-size: clamp(14px, 1.9vw, 22px); }
+  .route-cell { font-size: clamp(12px, 1.55vw, 18px); }
+  .time-cell strong { font-size: clamp(15px, 2vw, 23px); }
+  .facility-cell strong { font-size: clamp(13px, 1.7vw, 20px); }
+  .status-pill { font-size: clamp(9px, 1vw, 12px); }
+}
+
+@media (max-width: 540px) {
+  .fids-shell { gap: 6px; padding: 7px 6px 6px; }
+  .fids-topbar { min-height: 43px; gap: 6px; padding-bottom: 6px; }
+  .airport-title { gap: 6px; font-size: clamp(15px, 4.5vw, 21px); letter-spacing: -0.35px; }
+  .airport-code { padding: 5px 6px; font-size: 9px; letter-spacing: 0.45px; }
+  .topbar-tools { gap: 6px; }
+  .airport-picker select { width: 62px; height: 27px; padding: 0 3px; font-size: 9px; }
+  .live-clock { gap: 5px; font-size: 9px; }
+  .live-indicator { gap: 4px; font-size: 8px; letter-spacing: 0; }
+  .live-indicator i { width: 6px; height: 6px; }
+  .board-head { min-height: 32px; padding: 0 8px; }
+  .board-title { gap: 6px; font-size: 11px; letter-spacing: 0.3px; }
+  .board-title::before { width: 5px; height: 5px; }
+  .board-count { font-size: 8px; }
+  .fids-table thead, .fids-table th { height: 28px; }
+  .fids-table th { padding: 4px 3px; font-size: 8px; letter-spacing: 0; }
+  .fids-table td { height: clamp(40px, 6.2vh, 54px); padding: 4px 3px; }
+  .flight-cell strong { font-size: clamp(10px, 3.15vw, 14px); letter-spacing: -0.6px; }
+  .route-cell { font-size: clamp(9px, 2.85vw, 13px); }
+  .time-cell strong { font-size: clamp(11px, 3.4vw, 15px); }
+  .time-cell small, .facility-cell small { margin-top: 2px; font-size: 7px; }
+  .facility-cell strong { font-size: clamp(9px, 2.8vw, 13px); }
+  .counter-cell strong { font-size: clamp(8px, 2.5vw, 11px); }
+  .status-pill { min-height: 20px; padding: 3px 3px; border-radius: 3px; font-size: clamp(7px, 2.15vw, 9px); letter-spacing: 0; }
+  .ticker { height: 28px; }
+  .ticker-label { padding: 0 6px; font-size: 7px; letter-spacing: 0; }
+  .ticker-track { gap: 25px; padding-left: 12px; font-size: 8px; }
+  .ticker-item { gap: 4px; }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .fids-shell { gap: 5px; padding-top: 5px; padding-bottom: 5px; }
+  .fids-topbar { min-height: 37px; padding-bottom: 4px; }
+  .airport-title { font-size: clamp(15px, 3vh, 23px); }
+  .airport-code { padding: 4px 6px; }
+  .board-head { min-height: 27px; }
+  .fids-table thead, .fids-table th { height: 25px; }
+  .fids-table td { height: clamp(34px, 8vh, 44px); }
+  .ticker { height: 24px; }
+}
+
+/* Flight lists tighten slightly as traffic grows, before switching pages. */
+.board.dense .fids-table td { height: clamp(39px, 5.35vh, 58px); }
+.board.ultra-dense .fids-table td { height: clamp(35px, 4.75vh, 51px); padding-top: 3px; padding-bottom: 3px; }
+.board.ultra-dense .flight-cell strong { font-size: clamp(11px, 1.2vw, 18px); }
+.board.ultra-dense .route-cell { font-size: clamp(10px, 0.98vw, 15px); }
+.board.ultra-dense .time-cell strong { font-size: clamp(12px, 1.28vw, 19px); }
+.board.ultra-dense .facility-cell strong { font-size: clamp(10px, 1.05vw, 16px); }
+.board.ultra-dense .status-pill { min-height: 20px; padding-top: 3px; padding-bottom: 3px; }
+@media (max-width: 540px) {
+  .board.dense .fids-table td { height: clamp(37px, 5.25vh, 47px); }
+  .board.ultra-dense .fids-table td { height: clamp(33px, 4.65vh, 42px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track, .live-indicator i { animation: none; }
+}

@@ -63,12 +63,7 @@ function timeHtml(estimated, scheduled, kind) {
 function findById(rows, id, fields = []) {
   return (rows || []).find(row => row.id === id || fields.some(field => row[field] === id));
 }
-function getFlight(operation) {
-  const reference = String(operation?.flightId || "");
-  return findById(data.flights, reference, ["flightId"])
-    || data.flights.find(flight => String(flight.aircraftId || "") === reference)
-    || null; // aircraftId fallback repairs visibility of legacy operations created before the flightId document-key fix.
-}
+function getFlight(operation) { return findById(data.flights, operation.flightId, ["flightId"]); }
 function getAirport(id) { return findById(data.airports, id, ["airportId"]); }
 function getResource(rows, id, fields) { return id ? findById(rows, id, fields) : null; }
 function resourceLabel(rows, id, fields) { return getResource(rows, id, fields)?.code || id || "—"; }
@@ -162,7 +157,7 @@ function effectiveStatus(operation, flight) {
   const airlineStatus = normalize(flight?.status || "scheduled");
   const localStatus = normalize(operation.status || "scheduled");
   const recentGateChange = eventsFor(operation, flight).some(event => event.type === "gate-change");
-  if (airlineStatus === "cancelled" || localStatus === "cancelled") return "cancelled";
+  if (airlineStatus === "cancelled") return "cancelled";
   if (airlineStatus === "delayed" || localStatus === "delayed") return "delayed";
   if (recentGateChange || localStatus === "gate-change") return "gate-change";
   if (localStatus !== "scheduled") return localStatus;
@@ -211,25 +206,29 @@ function details(operation, flight) {
 }
 function rowHtml(operation, flight) {
   const d = details(operation, flight);
-  const isAlert = ["cancelled", "delayed", "gate-change"].includes(d.status) || d.updated;
+  const isPriority = ["cancelled", "delayed", "gate-change"].includes(d.status);
   const statusClass = esc(d.status);
+  const rowClasses = ["flight-row"];
+  if (isPriority) rowClasses.push("alert-row", statusClass);
+  if (d.updated) rowClasses.push("important-update");
   const time = timeHtml(d.estimated, d.scheduled, d.isDeparture ? "ETD" : "ETA");
+  const updateTitle = d.updated ? ` title="Important flight update: ${esc(d.updateMessages.join(" · "))}"` : "";
   if (d.isDeparture) {
-    return `<tr class="flight-row ${isAlert ? `alert-row ${statusClass}` : ""}">
-      <td class="flight-cell"><strong>${esc(d.flightNumber)}</strong></td>
-      <td class="route-cell">${esc(d.otherAirport)}</td>
+    return `<tr class="${rowClasses.join(" ")}"${updateTitle}>
+      <td class="flight-cell"><strong title="${esc(d.flightNumber)}">${esc(d.flightNumber)}</strong></td>
+      <td class="route-cell" title="${esc(d.otherAirport)}">${esc(d.otherAirport)}</td>
       <td>${time}</td>
-      <td class="facility-cell"><strong>${esc(d.gate)}</strong>${d.terminal ? `<small>${esc(d.terminal)}</small>` : ""}</td>
-      <td class="facility-cell counter-cell"><strong>${esc(d.counters)}</strong></td>
-      <td class="status-cell"><span class="status-pill ${statusClass}">${esc(label(d.status))}</span>${d.updated ? `<span class="update-flag">● IMPORTANT UPDATE</span><span class="update-detail">${esc(d.updateMessages.join(" · "))}</span>` : ""}</td>
+      <td class="facility-cell"><strong title="${esc(d.gate)}">${esc(d.gate)}</strong>${d.terminal ? `<small>${esc(d.terminal)}</small>` : ""}</td>
+      <td class="facility-cell counter-cell"><strong title="${esc(d.counters)}">${esc(d.counters)}</strong></td>
+      <td class="status-cell"><span class="status-pill ${statusClass}">${esc(label(d.status))}</span></td>
     </tr>`;
   }
-  return `<tr class="flight-row ${isAlert ? `alert-row ${statusClass}` : ""}">
-    <td class="flight-cell"><strong>${esc(d.flightNumber)}</strong></td>
-    <td class="route-cell">${esc(d.otherAirport)}</td>
+  return `<tr class="${rowClasses.join(" ")}"${updateTitle}>
+    <td class="flight-cell"><strong title="${esc(d.flightNumber)}">${esc(d.flightNumber)}</strong></td>
+    <td class="route-cell" title="${esc(d.otherAirport)}">${esc(d.otherAirport)}</td>
     <td>${time}</td>
-    <td class="facility-cell"><strong>${esc(d.belt)}</strong>${d.terminal ? `<small>${esc(d.terminal)}</small>` : ""}</td>
-    <td class="status-cell"><span class="status-pill ${statusClass}">${esc(label(d.status))}</span>${d.updated ? `<span class="update-flag">● IMPORTANT UPDATE</span><span class="update-detail">${esc(d.updateMessages.join(" · "))}</span>` : ""}</td>
+    <td class="facility-cell"><strong title="${esc(d.belt)}">${esc(d.belt)}</strong>${d.terminal ? `<small>${esc(d.terminal)}</small>` : ""}</td>
+    <td class="status-cell"><span class="status-pill ${statusClass}">${esc(label(d.status))}</span></td>
   </tr>`;
 }
 function sortOperations(operations, type) {
@@ -247,11 +246,97 @@ function boardHtml(operations, type) {
   const title = type === "departure" ? "DEPARTURES" : "ARRIVALS";
   const countText = `${rows.length} FLIGHT${rows.length === 1 ? "" : "S"}`;
   if (type === "departure") {
-    const body = rows.length ? rows.map(operation => rowHtml(operation, getFlight(operation))).join("") : `<tr><td colspan="6"><div class="empty-board">NO DEPARTURES AVAILABLE</div></td></tr>`;
-    return `<section class="board departure-board"><div class="board-head"><span class="board-title departure">${title}</span><span class="board-count">${countText}</span></div><div class="table-scroll"><table><colgroup><col style="width:18%"><col style="width:13%"><col style="width:19%"><col style="width:14%"><col style="width:17%"><col style="width:19%"></colgroup><thead><tr><th>FLIGHT</th><th>TO</th><th>TIME</th><th>GATE</th><th>CHECK-IN</th><th>STATUS</th></tr></thead><tbody>${body}</tbody></table></div></section>`;
+    const body = rows.length
+      ? rows.map(operation => rowHtml(operation, getFlight(operation))).join("")
+      : `<tr class="empty-row"><td colspan="6"><div class="empty-board">NO DEPARTURES AVAILABLE</div></td></tr>`;
+    return `<section class="board departure-board" data-board-type="departure">
+      <div class="board-head"><span class="board-title departure">${title}</span><span class="board-count">${countText}</span></div>
+      <div class="table-viewport"><table class="fids-table">
+        <colgroup><col style="width:17%"><col style="width:12%"><col style="width:17%"><col style="width:13%"><col style="width:17%"><col style="width:24%"></colgroup>
+        <thead><tr><th>FLIGHT</th><th>TO</th><th>TIME</th><th>GATE</th><th>CHECK-IN</th><th>STATUS</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>
+    </section>`;
   }
-  const body = rows.length ? rows.map(operation => rowHtml(operation, getFlight(operation))).join("") : `<tr><td colspan="5"><div class="empty-board">NO ARRIVALS AVAILABLE</div></td></tr>`;
-  return `<section class="board arrival-board"><div class="board-head"><span class="board-title arrival">${title}</span><span class="board-count">${countText}</span></div><div class="table-scroll"><table><colgroup><col style="width:20%"><col style="width:16%"><col style="width:22%"><col style="width:20%"><col style="width:22%"></colgroup><thead><tr><th>FLIGHT</th><th>FROM</th><th>TIME</th><th>BAGGAGE</th><th>STATUS</th></tr></thead><tbody>${body}</tbody></table></div></section>`;
+  const body = rows.length
+    ? rows.map(operation => rowHtml(operation, getFlight(operation))).join("")
+    : `<tr class="empty-row"><td colspan="5"><div class="empty-board">NO ARRIVALS AVAILABLE</div></td></tr>`;
+  return `<section class="board arrival-board" data-board-type="arrival">
+    <div class="board-head"><span class="board-title arrival">${title}</span><span class="board-count">${countText}</span></div>
+    <div class="table-viewport"><table class="fids-table">
+      <colgroup><col style="width:20%"><col style="width:14%"><col style="width:20%"><col style="width:20%"><col style="width:26%"></colgroup>
+      <thead><tr><th>FLIGHT</th><th>FROM</th><th>TIME</th><th>BAGGAGE</th><th>STATUS</th></tr></thead>
+      <tbody>${body}</tbody>
+    </table></div>
+  </section>`;
+}
+
+const boardPages = Object.create(null);
+let mobileBoardIndex = 0;
+const MOBILE_BOARD_QUERY = "(max-width: 900px)";
+function isMobileCombined() {
+  return view === "combined" && window.matchMedia(MOBILE_BOARD_QUERY).matches;
+}
+function syncMobileBoards() {
+  const container = $("#airport-boards");
+  const boards = [...container.querySelectorAll(".board")];
+  const mobileMode = isMobileCombined() && boards.length > 1;
+  container.classList.toggle("mobile-rotating", mobileMode);
+  if (mobileMode) {
+    mobileBoardIndex %= boards.length;
+    boards.forEach((board, index) => board.classList.toggle("mobile-active", index === mobileBoardIndex));
+  } else {
+    boards.forEach(board => board.classList.remove("mobile-active"));
+  }
+}
+function updateBoardPagination(board) {
+  const type = board.dataset.boardType;
+  const rows = [...board.querySelectorAll("tbody tr.flight-row")];
+  const countNode = board.querySelector(".board-count");
+  const viewport = board.querySelector(".table-viewport");
+  const heading = board.querySelector("thead");
+  if (!type || !countNode || !viewport || !heading || !viewport.clientHeight) return;
+
+  board.classList.toggle("dense", rows.length > 8);
+  board.classList.toggle("ultra-dense", rows.length > 16);
+  const sample = rows.find(row => !row.hidden) || rows[0];
+  const measuredRowHeight = sample?.getBoundingClientRect().height || 0;
+  const rowHeight = Math.max(36, measuredRowHeight || (window.innerWidth <= 540 ? 44 : 58));
+  const usableHeight = Math.max(rowHeight, viewport.clientHeight - heading.getBoundingClientRect().height - 2);
+  const pageSize = Math.max(1, Math.floor(usableHeight / rowHeight));
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const state = boardPages[type] || { page: 0 };
+  state.page = Math.min(state.page, pageCount - 1);
+  state.pageSize = pageSize;
+  state.pageCount = pageCount;
+  boardPages[type] = state;
+
+  const first = state.page * pageSize;
+  const last = first + pageSize;
+  rows.forEach((row, index) => { row.hidden = index < first || index >= last; });
+  const total = rows.length;
+  countNode.textContent = `${total} FLIGHT${total === 1 ? "" : "S"}${pageCount > 1 ? ` · ${state.page + 1}/${pageCount}` : ""}`;
+}
+function updateBoardPaginations() {
+  syncMobileBoards();
+  document.querySelectorAll("#airport-boards .board").forEach(updateBoardPagination);
+}
+function advanceBoardPages() {
+  document.querySelectorAll("#airport-boards .board").forEach(board => {
+    const state = boardPages[board.dataset.boardType];
+    if (!state || state.pageCount < 2 || !board.querySelector(".table-viewport")?.clientHeight) return;
+    state.page = (state.page + 1) % state.pageCount;
+    updateBoardPagination(board);
+  });
+}
+function advanceMobileBoard() {
+  if (!isMobileCombined()) return;
+  const container = $("#airport-boards");
+  const boards = [...container.querySelectorAll(".board")];
+  if (boards.length < 2) return;
+  mobileBoardIndex = (mobileBoardIndex + 1) % boards.length;
+  syncMobileBoards();
+  requestAnimationFrame(updateBoardPaginations);
 }
 function renderTicker(operations) {
   const messages = [];
@@ -275,7 +360,7 @@ function renderTicker(operations) {
       if (flight && flight.originAirportId !== selectedAirportId && flight.destinationAirportId !== selectedAirportId) continue;
     }
     const flight = data.flights.find(row => (row.flightId || row.id) === event.flightId);
-    const message = `IMPORTANT UPDATE · ${eventMessage(event)} · ${flight?.flightNumber || event.flightId || "FLIGHT"}`;
+    const message = `IMPORTANT UPDATE · ${eventMessage(event)}`;
     if (!messages.includes(message)) messages.push(message);
   }
   const content = messages.length ? messages : ["WELCOME TO BLYNS AIRLINES · PLEASE CHECK THIS DISPLAY FOR FLIGHT INFORMATION"];
@@ -335,19 +420,19 @@ function setSelectedAirport(id) {
   render();
 }
 function updateClock() {
-  $("#clock").textContent = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date());
+  $("#clock").textContent = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date());
 }
 function render() {
   const airport = data.airports.find(row => airportIdOf(row) === selectedAirportId);
   const container = $("#airport-boards");
   if (!airport) {
-    container.innerHTML = `<div class="loading-card">${data.airports.length ? "Choose an airport from the header." : "No airport has been registered yet."}</div>`;
-    $("#airport-heading").textContent = data.airports.length ? "Select an airport" : "No airport available";
+    container.innerHTML = `<div class="loading-card">${data.airports.length ? "Choose an airport from the selector." : "No airport has been registered yet."}</div>`;
+    $("#airport-heading").innerHTML = `<span class="airport-name">${data.airports.length ? "Select airport" : "No airport available"}</span><span class="airport-code">---</span>`;
     renderTicker([]);
     return;
   }
-  const airportOps = data.flightOperations.filter(operation => operation.airportId === selectedAirportId && operation.showOnFids !== false);
-  $("#airport-heading").textContent = `${airportCode(airport)} · ${airport.name || "Blyns Airport"}${airport.location ? ` · ${airport.location}` : ""}`;
+  const airportOps = data.flightOperations.filter(operation => operation.airportId === selectedAirportId);
+  $("#airport-heading").innerHTML = `<span class="airport-name">${esc(airport.name || "Blyns Airport")}</span><span class="airport-code">${esc(airportCode(airport))}</span>`;
   if (view === "departures") {
     container.innerHTML = boardHtml(airportOps, "departure");
   } else if (view === "arrivals") {
@@ -356,7 +441,7 @@ function render() {
     container.innerHTML = `${boardHtml(airportOps, "departure")}${boardHtml(airportOps, "arrival")}`;
   }
   renderTicker(airportOps);
-  $("#last-updated").textContent = `UPDATED ${new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date())}`;
+  requestAnimationFrame(updateBoardPaginations);
 }
 function setConnectionError(error) {
   const node = $("#connection-alert");
@@ -375,13 +460,9 @@ function start() {
   }, 60000);
 
   $("#airport-select").addEventListener("change", event => setSelectedAirport(event.target.value));
-  $("#refresh-button").addEventListener("click", () => {
-    const button = $("#refresh-button");
-    button.disabled = true;
-    button.querySelector("span:first-child").classList.add("refreshing");
-    $("#last-updated").textContent = "REFRESHING";
-    window.location.reload();
-  });
+  window.addEventListener("resize", () => requestAnimationFrame(updateBoardPaginations));
+  setInterval(advanceBoardPages, 8500);
+  setInterval(advanceMobileBoard, 12000);
 
   for (const name of COLLECTIONS) {
     const unsubscribe = onSnapshot(collection(db, name), snapshot => {
