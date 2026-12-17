@@ -29,20 +29,24 @@ const portalTitle = isAirline ? "Airline Admin" : "Airport Admin";
 const ADMIN_SESSION_KEY = "blyns-admin-pin-session-v1";
 const ALLOWED_COLLECTIONS = new Set([
   "airports", "terminals", "gates", "counters", "baggageBelts",
-  "aircraft", "seatMaps", "flights", "flightOperations", "faresPackages", "staff"
+  "aircraft", "seatMaps", "flights", "flightOperations", "faresPackages", "staff",
+  "bookings", "passengers", "cancellationsRefunds"
 ]);
 
 const NAV = isAirline ? [
   { group: "AIRLINE CONTROL", items: [
     ["overview", "Overview", "⌂"], ["aircraft", "Fleet & Aircraft", "✈"], ["seatmaps", "Seat Configuration", "▦"],
-    ["flights", "Flights & Schedules", "⇄"], ["packages", "Fares & Packages", "◇"]
+    ["flights", "Flights & Schedules", "⇄"], ["packages", "Fares & Packages", "◇"],
+    ["passengers", "Passenger Management", "♙"], ["refunds", "Refund Requests", "↩"]
   ] }
 ] : [
   { group: "AIRPORT MANAGEMENT", items: [
     ["overview", "Overview", "⌂"], ["airports", "Airports", "⌖"], ["terminals", "Terminals", "▤"],
     ["gates", "Gates", "▣"], ["counters", "Check-in Counters", "▥"], ["belts", "Baggage Belts", "▱"]
   ] },
-  { group: "LOCAL OPERATIONS", items: [["operations", "Flight Operations", "✈"], ["staff", "Airport Staff Records", "♙"]] }
+  { group: "LOCAL OPERATIONS", items: [
+    ["operations", "Flight Operations", "✈"], ["manifest", "Passenger Manifest", "♙"], ["staff", "Airport Staff Records", "♙"]
+  ] }
 ];
 
 const MODULES = {
@@ -56,7 +60,10 @@ const MODULES = {
   counters: { title: "Check-in Counters", kicker: "AIRPORT FACILITIES", description: "Urus kaunter daftar masuk dan jenis perkhidmatannya.", collection: "counters", add: "Add counter" },
   belts: { title: "Baggage Belts", kicker: "AIRPORT FACILITIES", description: "Urus baggage belt untuk operasi ketibaan di lapangan terbang.", collection: "baggageBelts", add: "Add baggage belt" },
   operations: { title: "Flight Operations", kicker: "LOCAL FLIGHT OPERATIONS", description: "Urus gate, kaunter, baggage belt, estimated time dan status tempatan. Maklumat pesawat dan laluan kekal milik Airline Admin.", collection: "flightOperations", add: "" },
-  staff: { title: "Airport Staff Records", kicker: "AIRPORT ADMINISTRATION", description: "Cipta dan urus Staff ID, PIN verifier dan status staf. Portal staf ialah fasa berasingan.", collection: "staff", add: "Add staff record" }
+  staff: { title: "Airport Staff Records", kicker: "AIRPORT ADMINISTRATION", description: "Cipta dan urus Staff ID, PIN verifier dan status staf. Portal staf ialah fasa berasingan.", collection: "staff", add: "Add staff record" },
+  passengers: { title: "Passenger Management", kicker: "AIRLINE PASSENGER CONTROL", description: "Semak rekod penumpang selepas bayaran, tandakan semakan Airline dan lepaskan rekod kepada Airport Admin.", collection: "passengers", add: "" },
+  refunds: { title: "Cancellation & Refund Requests", kicker: "AIRLINE CUSTOMER SERVICE", description: "Semak permohonan pembatalan/refund yang dihantar daripada Passenger Website. Semua tindakan adalah simulasi.", collection: "cancellationsRefunds", add: "" },
+  manifest: { title: "Passenger Manifest", kicker: "AIRPORT PASSENGER OPERATIONS", description: "Paparan penumpang yang telah dihantar oleh Airline. Check-in belum tersedia dalam modul ini.", collection: "passengers", add: "" }
 };
 
 let flightSyncUnsubscribe = null;
@@ -87,7 +94,7 @@ function describeFirebaseError(error, context = "Operasi") {
   console.error(`[Blyns Airlines] ${context}`, error);
   const code = String(error?.code || "");
   if (code === "permission-denied" || code.endsWith("/permission-denied")) {
-    return `${context} ditolak oleh Firestore Rules (permission-denied). Terbitkan firestore.rules daripada pakej v0.4.2 di Firebase Console → Firestore Database → Rules → Publish. Pastikan juga dokumen adminAccess/shared wujud dengan field pin bertipe String.`;
+    return `${context} ditolak oleh Firestore Rules (permission-denied). Untuk fungsi Passenger Website dan Admin penumpang/refund, pastikan Rules Phase 3 v0.5.0 telah diterbitkan di Firebase Console → Firestore Database → Rules → Publish. Pastikan juga dokumen adminAccess/shared wujud dengan field pin bertipe String.`;
   }
   if (code === "failed-precondition" || code.endsWith("/failed-precondition")) {
     return `${context} gagal kerana prasyarat Firestore tidak dipenuhi. Semak mesej Firebase: ${error?.message || code}`;
@@ -518,7 +525,9 @@ async function pageData(page) {
       aircraft: ["aircraft", "seatMaps"],
       seatmaps: ["seatMaps", "aircraft"],
       flights: ["flights", "aircraft", "airports", "faresPackages"],
-      packages: ["faresPackages"]
+      packages: ["faresPackages"],
+      passengers: ["passengers", "bookings", "flights", "airports"],
+      refunds: ["cancellationsRefunds", "bookings", "flights", "passengers"]
     };
     state.cache = await loadCollections(groups[page] || groups.overview);
   } else {
@@ -527,7 +536,7 @@ async function pageData(page) {
     if (page === "airports") return state.cache;
     const airportId = selectedAirportId(airports);
     if (!airportId) {
-      state.cache = { airports, terminals: [], gates: [], counters: [], baggageBelts: [], flightOperations: [], staff: [], flights: [] };
+      state.cache = { airports, terminals: [], gates: [], counters: [], baggageBelts: [], flightOperations: [], staff: [], flights: [], passengers: [], bookings: [], cancellationsRefunds: [] };
       return state.cache;
     }
     const scoped = ["terminals", "gates", "counters", "baggageBelts", "flightOperations", "staff"];
@@ -538,12 +547,21 @@ async function pageData(page) {
       counters: ["terminals", "counters"],
       belts: ["terminals", "baggageBelts"],
       operations: ["flightOperations", "gates", "counters", "baggageBelts", "terminals"],
+      manifest: ["passengers", "flights"],
       staff: ["staff"]
     };
     Object.assign(state.cache, await loadCollections(groups[page] || groups.overview, scoped));
     state.selectedAirport = airportId;
     if (["overview", "operations"].includes(page)) {
       state.cache.flights = await loadRelatedFlights(state.cache.flightOperations || []);
+    }
+    if (page === "manifest") {
+      state.cache.flights = await queryCollection("flights");
+      const airportKey = state.selectedAirport;
+      state.cache.passengers = (state.cache.passengers || []).filter(passenger =>
+        passenger.airportHandoffStatus === "sent" &&
+        [passenger.originAirportId, passenger.destinationAirportId].includes(airportKey)
+      );
     }
   }
   return state.cache;
@@ -697,7 +715,7 @@ function overviewPage() {
     return `${heading("AIRLINE MANAGEMENT", "Airline overview", "Ringkasan armada, penerbangan dan pakej yang diurus oleh Blyns Airlines.", `<button class="btn btn-primary" data-nav="flights">＋ Create flight</button>`)}
       <div class="metric-grid">${metric("REGISTERED AIRCRAFT", aircraft.length, "Fleet records", "✈")}${metric("ACTIVE FLIGHTS", activeFlights, "Published schedules", "⇄")}${metric("FARE PACKAGES", packages.length, "Commercial products", "◇")}${metric("NETWORK AIRPORTS", airports.length, "Connected airports", "⌖")}</div>
       <div class="surface-grid"><section class="panel"><div class="panel-head"><div><h3>Flight schedule snapshot</h3><p>Latest flight records managed by the airline</p></div><button class="btn btn-soft btn-sm" data-nav="flights">View flights →</button></div><div class="panel-body">${latest.length ? `<div class="table-wrap"><table><thead><tr><th>Flight</th><th>Route</th><th>Departure</th><th>Status</th></tr></thead><tbody>${latest.map(f => `<tr><td><strong>${esc(f.flightNumber)}</strong><span class="table-secondary">${esc(f.flightId)}</span></td><td>${esc(airportCode(f.originAirportId, airports))} → ${esc(airportCode(f.destinationAirportId, airports))}</td><td>${dateLabel(f.scheduledDeparture)}</td><td>${pill(f.status)}</td></tr>`).join("")}</tbody></table></div>` : emptyState("No flights created", "Penerbangan yang dicipta akan dipaparkan di sini.", "✈")}</div></section>
-      <section class="panel"><div class="panel-head"><div><h3>Airline workspace</h3><p>Quick access to your main modules</p></div></div><div class="panel-body"><div class="quick-links"><button class="quick-link" data-nav="aircraft"><strong>Fleet & Aircraft</strong><span>Pesawat dan kapasiti</span></button><button class="quick-link" data-nav="seatmaps"><strong>Seat Configuration</strong><span>Susunan kabin</span></button><button class="quick-link" data-nav="flights"><strong>Routes & Flights</strong><span>Route, Flight ID/Number dan jadual</span></button><button class="quick-link" data-nav="packages"><strong>Fares & Packages</strong><span>Tambang dan servis</span></button></div><div class="notice" style="margin-top:14px"><strong>Data authority:</strong> Airline Admin mengawal pesawat, laluan, jadual, tambang dan konfigurasi seat. Tugasan gate/counter/belt kekal di bawah Airport Admin.</div></div></section></div>`;
+      <section class="panel"><div class="panel-head"><div><h3>Airline workspace</h3><p>Quick access to your main modules</p></div></div><div class="panel-body"><div class="quick-links"><button class="quick-link" data-nav="aircraft"><strong>Fleet & Aircraft</strong><span>Pesawat dan kapasiti</span></button><button class="quick-link" data-nav="seatmaps"><strong>Seat Configuration</strong><span>Susunan kabin</span></button><button class="quick-link" data-nav="flights"><strong>Routes & Flights</strong><span>Route, Flight ID/Number dan jadual</span></button><button class="quick-link" data-nav="packages"><strong>Fares & Packages</strong><span>Tambang dan servis</span></button><button class="quick-link" data-nav="passengers"><strong>Passenger Management</strong><span>Semak penumpang berbayar dan hantar ke Airport</span></button><button class="quick-link" data-nav="refunds"><strong>Refund Requests</strong><span>Semak permohonan dan keputusan simulasi</span></button></div><div class="notice" style="margin-top:14px"><strong>Data authority:</strong> Airline Admin mengawal pesawat, laluan, jadual, tambang dan konfigurasi seat. Tugasan gate/counter/belt kekal di bawah Airport Admin.</div></div></section></div>`;
   }
   const airport = (c.airports || []).find(a => (a.airportId || a.id) === state.selectedAirport);
   if (!airport) return `${heading("AIRPORT MANAGEMENT", "Airport setup", "Daftarkan airport untuk memulakan pengurusan operasi tempatan.", `<button class="btn btn-primary" data-nav="airports">Open Airport Registry →</button>`)}<div class="panel"><div class="panel-body">${emptyState("No airport registered", "Tambah airport pertama melalui Airport Registry. Rekod terminal, gate, counter dan operasi akan diikat kepada airport yang dipilih.", "⌖")}</div></div>`;
@@ -725,6 +743,9 @@ function resourceCode(id, rows = []) { return rows.find(row => row.id === id || 
 function emptyState(title, desc, icon = "◇") { return `<div class="empty-state"><div class="empty-icon">${icon}</div><strong>${title}</strong><span>${desc}</span></div>`; }
 
 function modulePage(page) {
+  if (page === "passengers") return `${heading(MODULES.passengers.kicker, MODULES.passengers.title, MODULES.passengers.description)}${airlinePassengerTable(state.cache.passengers || [])}`;
+  if (page === "refunds") return `${heading(MODULES.refunds.kicker, MODULES.refunds.title, MODULES.refunds.description)}${refundRequestTable(state.cache.cancellationsRefunds || [])}`;
+  if (page === "manifest") return `${heading(MODULES.manifest.kicker, MODULES.manifest.title, MODULES.manifest.description, airportPicker())}${airportManifestTable(state.cache.passengers || [])}`;
   const module = MODULES[page];
   const rows = state.cache[module.collection] || [];
   const addButton = module.add ? `${page === "airports" ? `<button class="btn btn-soft" data-action="seed-airports">Generate starter airports</button>` : ""}<button class="btn btn-primary" data-action="add">＋ ${module.add}</button>` : "";
@@ -746,9 +767,10 @@ function modulePage(page) {
   }
   return `${title}${table}`;
 }
-function tableShell(rows, placeholder, body, headers) {
+function tableShell(rows, placeholder, body, headers, includeActions = true) {
   const headerHtml = headers.map(h => `<th>${h}</th>`).join("");
-  return `<section class="table-panel"><div class="table-toolbar"><input class="toolbar-search" id="table-search" placeholder="Search records…" aria-label="Search records"><span class="table-meta" id="table-count">${rows.length} record${rows.length === 1 ? "" : "s"}</span></div><div class="table-wrap"><table><thead><tr>${headerHtml}<th>Actions</th></tr></thead><tbody id="table-body">${body || `<tr><td colspan="${headers.length + 1}">${emptyState(placeholder, "Gunakan butang di atas untuk menambah rekod baharu.")}</td></tr>`}</tbody></table></div></section>`;
+  const totalColumns = headers.length + (includeActions ? 1 : 0);
+  return `<section class="table-panel"><div class="table-toolbar"><input class="toolbar-search" id="table-search" placeholder="Search records…" aria-label="Search records"><span class="table-meta" id="table-count">${rows.length} record${rows.length === 1 ? "" : "s"}</span></div><div class="table-wrap"><table><thead><tr>${headerHtml}${includeActions ? "<th>Actions</th>" : ""}</tr></thead><tbody id="table-body">${body || `<tr><td colspan="${totalColumns}">${emptyState(placeholder, "Gunakan butang di atas untuk menambah rekod baharu.")}</td></tr>`}</tbody></table></div></section>`;
 }
 function actions(id, canDelete = true) { return `<div class="row-actions"><button class="icon-btn" data-action="edit" data-id="${esc(id)}">Edit</button>${canDelete ? `<button class="icon-btn" data-action="delete" data-id="${esc(id)}">Delete</button>` : ""}</div>`; }
 function aircraftTable(rows) {
@@ -791,6 +813,121 @@ function operationTable(rows) {
 function staffTable(rows) {
   const body = rows.map(row => `<tr data-search="${esc(`${row.displayName} ${row.staffId}`.toLowerCase())}"><td><strong>${esc(row.staffId || row.id)}</strong></td><td>${esc(row.displayName)}</td><td>${pill(row.active === false ? "inactive" : "active")}</td><td>${row.pinVerifier ? pill("PIN configured") : pill("PIN missing")}</td><td>${actions(row.id)}</td></tr>`).join("");
   return tableShell(rows, "No staff records", body, ["Staff ID", "Display name", "Status", "PIN status"]);
+}
+
+function linkedBookingForPassenger(passenger) {
+  return (state.cache.bookings || []).find(booking => booking.bookingId === passenger.bookingId || booking.PNR === passenger.PNR) || null;
+}
+function linkedFlightForPassenger(passenger) {
+  return linkedFlight(passenger.flightId, state.cache.flights || []) || null;
+}
+function paidBooking(booking) {
+  const status = String(booking?.paymentStatus || booking?.paymentSimulation?.status || "").toLowerCase();
+  return ["paid", "simulated-paid"].includes(status) && !["cancellation-approved", "cancelled", "refunded"].includes(String(booking?.bookingStatus || "").toLowerCase());
+}
+function airlinePassengerTable(rows) {
+  const passengers = rows.filter(passenger => paidBooking(linkedBookingForPassenger(passenger)));
+  const body = passengers.map(passenger => {
+    const booking = linkedBookingForPassenger(passenger);
+    const flight = linkedFlightForPassenger(passenger);
+    const processing = passenger.airlineProcessingStatus || "pending";
+    const handoff = passenger.airportHandoffStatus || "awaiting-airline";
+    const bookingStatus = String(booking?.bookingStatus || "").toLowerCase();
+    const controls = ["cancellation-requested", "cancellation-approved"].includes(bookingStatus)
+      ? pill("refund request pending")
+      : handoff === "sent"
+        ? pill("sent to airport")
+        : processing === "processed"
+          ? `<button class="icon-btn" data-action="passenger-send" data-id="${esc(passenger.id)}">Send to Airport</button>`
+          : `<button class="icon-btn" data-action="passenger-process" data-id="${esc(passenger.id)}">Mark reviewed</button>`;
+    return `<tr data-search="${esc(`${passenger.fullName} ${passenger.surname} ${booking?.PNR || passenger.PNR} ${flight?.flightNumber || passenger.flightNumber} ${passenger.passengerId}`.toLowerCase())}"><td><strong>${esc(`${passenger.fullName || ""} ${passenger.surname || ""}`.trim())}</strong><span class="table-secondary">${esc(passenger.passengerId || passenger.id)}</span></td><td><strong>${esc(booking?.PNR || passenger.PNR || "—")}</strong><span class="table-secondary">${esc(booking?.bookingId || passenger.bookingId || "")}</span></td><td><strong>${esc(flight?.flightNumber || passenger.flightNumber || passenger.flightId || "—")}</strong><span class="table-secondary">${esc(`${passenger.originAirportId || flight?.originAirportId || ""} → ${passenger.destinationAirportId || flight?.destinationAirportId || ""}`)}</span></td><td>${esc(passenger.seat || "—")}</td><td>${pill(processing)}</td><td>${pill(handoff)}</td><td>${controls}</td></tr>`;
+  }).join("");
+  return tableShell(passengers, "No paid passenger records", body, ["Passenger", "Booking / PNR", "Flight", "Seat", "Airline review", "Airport handoff", "Action"], false);
+}
+function refundRequestTable(rows) {
+  const cases = rows.filter(item => item.requestType === "cancellation-refund" || item.requestedBy === "passenger");
+  const bookings = state.cache.bookings || [];
+  const body = cases.map(item => {
+    const booking = bookings.find(row => row.bookingId === item.bookingId || row.PNR === item.PNR);
+    const flight = linkedFlight(item.flightId || booking?.flightId, state.cache.flights || []);
+    const status = String(item.status || "requested").toLowerCase();
+    let controls = "";
+    if (["requested", "pending"].includes(status)) controls = `<button class="icon-btn" data-action="refund-review" data-id="${esc(item.id)}">Review</button> <button class="icon-btn" data-action="refund-approve" data-id="${esc(item.id)}">Approve</button> <button class="icon-btn" data-action="refund-reject" data-id="${esc(item.id)}">Reject</button>`;
+    else if (["under-review", "in-review"].includes(status)) controls = `<button class="icon-btn" data-action="refund-approve" data-id="${esc(item.id)}">Approve</button> <button class="icon-btn" data-action="refund-reject" data-id="${esc(item.id)}">Reject</button>`;
+    else controls = pill("processed");
+    return `<tr data-search="${esc(`${item.caseId} ${item.PNR} ${flight?.flightNumber || ""} ${item.reason} ${status}`.toLowerCase())}"><td><strong>${esc(item.caseId || item.id)}</strong><span class="table-secondary">${dateLabel(item.createdAt)}</span></td><td><strong>${esc(item.PNR || booking?.PNR || "—")}</strong><span class="table-secondary">${esc(booking?.contactName || "Passenger booking")}</span></td><td>${esc(flight?.flightNumber || item.flightId || booking?.flightId || "—")}</td><td>${money(item.simulatedRefundAmount ?? booking?.totals?.total ?? 0)}</td><td>${esc(item.reason || "—")}</td><td>${pill(status)}</td><td>${controls}</td></tr>`;
+  }).join("");
+  return tableShell(cases, "No refund requests", body, ["Request", "Booking", "Flight", "Simulated amount", "Reason", "Status", "Action"], false);
+}
+function airportManifestTable(rows) {
+  const flights = state.cache.flights || [];
+  const airports = state.cache.airports || [];
+  const body = rows.map(passenger => {
+    const flight = linkedFlight(passenger.flightId, flights);
+    const airportId = state.selectedAirport;
+    const movement = passenger.originAirportId === airportId ? "departure" : "arrival";
+    const airportName = airports.find(a => (a.airportId || a.id) === airportId)?.name || airportId;
+    const flightLabel = flight?.flightNumber || passenger.flightNumber || passenger.flightId || "—";
+    return `<tr data-search="${esc(`${passenger.fullName} ${passenger.surname} ${passenger.PNR} ${flightLabel} ${passenger.passengerId}`.toLowerCase())}"><td><strong>${esc(`${passenger.fullName || ""} ${passenger.surname || ""}`.trim())}</strong><span class="table-secondary">${esc(passenger.passengerId || passenger.id)}</span></td><td>${esc(passenger.PNR || passenger.bookingId || "—")}</td><td><strong>${esc(flightLabel)}</strong><span class="table-secondary">${esc(`${passenger.originAirportId || ""} → ${passenger.destinationAirportId || ""}`)}</span></td><td>${pill(movement)}</td><td>${esc(passenger.seat || "—")}</td><td>${pill(passenger.checkInStatus || "not-checked-in")}</td><td>${pill("awaiting check-in")}</td></tr>`;
+  }).join("");
+  const intro = `<div class="notice" style="margin-bottom:14px"><strong>${esc(airports.find(a => (a.airportId || a.id) === state.selectedAirport)?.name || state.selectedAirport)}</strong> · Hanya rekod yang telah dihantar oleh Airline dipaparkan. Fungsi check-in belum diaktifkan.</div>`;
+  return `${intro}${tableShell(rows, "No passengers handed over by Airline", body, ["Passenger", "PNR", "Flight", "Movement", "Seat", "Check-in status", "Airport status"], false)}`;
+}
+
+async function handlePassengerWorkflow(action, passengerId) {
+  try {
+    const passengers = state.cache.passengers || [];
+    const passenger = passengers.find(row => row.id === passengerId);
+    if (!passenger) throw new Error("Passenger record was not found.");
+    const booking = (state.cache.bookings || []).find(row => row.bookingId === passenger.bookingId || row.PNR === passenger.PNR);
+    if (!booking) throw new Error("The linked booking record could not be found.");
+    if (String(booking.bookingStatus || "").toLowerCase() === "cancellation-requested") {
+      throw new Error("This booking has an open cancellation/refund request. Review it before handing the passenger to Airport.");
+    }
+    const bookingPassengers = passengers.filter(row => row.bookingId === passenger.bookingId);
+    const batch = writeBatch(db);
+    if (action === "passenger-process") {
+      batch.set(doc(db, "passengers", passengerId), { airlineProcessingStatus: "processed", airlineProcessedAt: serverTimestamp(), updatedAt: serverTimestamp() }, { merge: true });
+      const allProcessed = bookingPassengers.every(row => row.id === passengerId || row.airlineProcessingStatus === "processed");
+      batch.set(doc(db, "bookings", booking.id || booking.PNR), { airlineProcessingStatus: allProcessed ? "processed" : "in-progress", airlineProcessedAt: allProcessed ? serverTimestamp() : null }, { merge: true });
+      showToast("Passenger record reviewed by Airline.");
+    } else if (action === "passenger-send") {
+      if (passenger.airlineProcessingStatus !== "processed") throw new Error("Review the passenger record before sending it to Airport.");
+      batch.set(doc(db, "passengers", passengerId), { airportHandoffStatus: "sent", airportSentAt: serverTimestamp(), updatedAt: serverTimestamp() }, { merge: true });
+      const allSent = bookingPassengers.every(row => row.id === passengerId || row.airportHandoffStatus === "sent");
+      batch.set(doc(db, "bookings", booking.id || booking.PNR), { airportHandoffStatus: allSent ? "sent" : "in-progress", airportSentAt: allSent ? serverTimestamp() : null }, { merge: true });
+      showToast("Passenger record sent to Airport Admin.");
+    }
+    await batch.commit();
+    await renderPage();
+  } catch (error) { showToast(describeFirebaseError(error, "Passenger workflow"), "error"); }
+}
+async function handleRefundWorkflow(action, caseId) {
+  try {
+    const item = (state.cache.cancellationsRefunds || []).find(row => row.id === caseId);
+    if (!item) throw new Error("Refund request was not found.");
+    const booking = (state.cache.bookings || []).find(row => row.bookingId === item.bookingId || row.PNR === item.PNR);
+    const passengers = (state.cache.passengers || []).filter(row => row.bookingId === item.bookingId);
+    const batch = writeBatch(db);
+    const casePatch = { reviewedAt: serverTimestamp() };
+    if (action === "refund-review") {
+      casePatch.status = "under-review";
+      batch.set(doc(db, "cancellationsRefunds", caseId), casePatch, { merge: true });
+    } else if (action === "refund-approve") {
+      Object.assign(casePatch, { status: "approved", processedAt: serverTimestamp(), processedBy: "airline-admin", simulatedRefundStatus: "approved" });
+      batch.set(doc(db, "cancellationsRefunds", caseId), casePatch, { merge: true });
+      if (booking) batch.set(doc(db, "bookings", booking.id || booking.PNR), { bookingStatus: "cancellation-approved", refundRequestStatus: "approved", refundProcessedAt: serverTimestamp() }, { merge: true });
+      passengers.forEach(passenger => batch.set(doc(db, "passengers", passenger.id), { airlineProcessingStatus: "cancelled", airportHandoffStatus: "withdrawn", airportWithdrawnAt: serverTimestamp() }, { merge: true }));
+    } else if (action === "refund-reject") {
+      const restoredStatus = item.bookingStatusBeforeRequest || "confirmed";
+      Object.assign(casePatch, { status: "rejected", processedAt: serverTimestamp(), processedBy: "airline-admin", simulatedRefundStatus: "rejected" });
+      batch.set(doc(db, "cancellationsRefunds", caseId), casePatch, { merge: true });
+      if (booking) batch.set(doc(db, "bookings", booking.id || booking.PNR), { bookingStatus: restoredStatus, refundRequestStatus: "rejected", refundProcessedAt: serverTimestamp() }, { merge: true });
+    }
+    await batch.commit();
+    showToast(action === "refund-review" ? "Request marked as under review." : action === "refund-approve" ? "Request approved (simulation only)." : "Request rejected.");
+    await renderPage();
+  } catch (error) { showToast(describeFirebaseError(error, "Refund request"), "error"); }
 }
 
 async function renderPage() {
@@ -1154,6 +1291,8 @@ function wireGlobalEvents() {
     if (action === "menu") $("#sidebar")?.classList.toggle("open");
     if (action === "add") openEditor(state.page);
     if (action === "seed-airports") await seedStarterAirports();
+    if (["passenger-process", "passenger-send"].includes(action)) { await handlePassengerWorkflow(action, actionNode.dataset.id); return; }
+    if (["refund-review", "refund-approve", "refund-reject"].includes(action)) { await handleRefundWorkflow(action, actionNode.dataset.id); return; }
     if (action === "close-modal") closeModal();
     if (action === "edit") {
       const page = state.page;

@@ -708,7 +708,7 @@ async function completeBooking() {
   if(!b || !$("#simulation-agree")?.checked) { toast("Please confirm the simulation notice before continuing.","error"); return; }
   if(!b.holdExpiresAt || b.holdExpiresAt<Date.now()) { toast("Seat hold expired. Please reserve your seats again.","error"); b.step=1; await refreshSeatOccupancy(); renderBookingStep(); return; }
   if(b.passengers.length!==b.passengerCount) { toast("Passenger details are incomplete.","error"); b.step=3; renderBookingStep(); return; }
-  setBusy(true,"Completing your simulated booking","Writing the booking, passengers and ticket records to Firestore.");
+  setBusy(true,"Completing your simulated booking","Writing the paid booking and passenger records to Firestore.");
   try {
     const pnr=await generateUniquePnr();
     // PNR uniqueness gives every related identifier a deterministic unique namespace.
@@ -724,12 +724,16 @@ async function completeBooking() {
       const passengerId=`PAX_${pnr}_${sequence}`;
       const ticketNumber=`BY${pnr}${sequence}`;
       return {
-        passengerId, bookingId, flightId, ticketNumber,
+        passengerId, bookingId, PNR:pnr, flightId, ticketNumber,
         fullName:passenger.fullName, surname:passenger.surname, passengerType:passenger.type,
         seat:b.assignments[index].seatCode, farePackageId:pkg.packageId || pkg.id,
         fareClass:pkg.fareClass || "Economy", mealChoice:passenger.mealChoice || "",
         baggageAllowance:pkg.baggageAllowance || {model:"individual",checkedKg:0,cabinKg:0},
-        checkInStatus:"not-checked-in", journeyStatus:"booked", createdAt:serverTimestamp()
+        originAirportId:b.flight.originAirportId, destinationAirportId:b.flight.destinationAirportId,
+        flightNumber:b.flight.flightNumber || "", scheduledDeparture:b.flight.scheduledDeparture || null,
+        checkInStatus:"not-checked-in", journeyStatus:"booked",
+        airlineProcessingStatus:"pending", airportHandoffStatus:"awaiting-airline",
+        airportSentAt:null, createdAt:serverTimestamp()
       };
     });
     const payment = {simulated:true,status:"paid",method:"virtual-simulation",reference:paymentReference,amount:totals.total,currency:"MYR",paidAt:serverTimestamp()};
@@ -740,15 +744,13 @@ async function completeBooking() {
       contactEmail:b.contact.email, contactPhone:b.contact.phone,
       passengerCount:b.passengerCount, farePackageId:pkg.packageId || pkg.id,
       totals:{currency:"MYR",fareSubtotal:totals.fare,seatFees:totals.seats,total:totals.total},
-      paymentSimulation:payment, paymentStatus:"simulated-paid", createdAt:serverTimestamp()
+      paymentSimulation:payment, paymentStatus:"simulated-paid",
+      airlineProcessingStatus:"pending", airportHandoffStatus:"awaiting-airline",
+      checkInStatus:"not-checked-in", createdAt:serverTimestamp()
     };
     const passengerRefs=passengerRows.map(row=>doc(db,"passengers",row.passengerId));
-    const ticketRows=passengerRows.map(row=>({
-      documentId:`DOC_${row.ticketNumber}`, bookingId, passengerId:row.passengerId,
-      type:"e-ticket-itinerary", version:1, status:"active", generatedAt:serverTimestamp(), ticketNumber:row.ticketNumber,
-      referenceMetadata:{flightSnapshot:passengerFlightSnapshot(b.flight)}
-    }));
-    const ticketRefs=ticketRows.map(row=>doc(db,"ticketsDocuments",row.documentId));
+    // Payment confirms the booking only. Airline processing and Airport handoff happen later.
+    // No boarding-pass QR or ticket document is issued before counter/kiosk check-in.
     const holdRefs=b.assignments.map(item=>doc(db,"seatHolds",holdIdFor(flightId,item.seatCode)));
     await runTransaction(db,async tx=>{
       const holdSnapshots=await Promise.all(holdRefs.map(ref=>tx.get(ref)));
@@ -762,7 +764,6 @@ async function completeBooking() {
       if(bookingExisting.exists()) throw new Error("Booking identifier collision. Please try again.");
       tx.set(bookingRef,bookingDoc);
       passengerRefs.forEach((ref,index)=>tx.set(ref,passengerRows[index]));
-      ticketRefs.forEach((ref,index)=>tx.set(ref,ticketRows[index]));
       holdRefs.forEach((ref,index)=>tx.update(ref,{state:"booked",bookingId,PNR:pnr,passengerId:passengerRows[index].passengerId,expiresAt:null,updatedAt:serverTimestamp()}));
     });
     const created={booking:bookingDoc,passengers:passengerRows,flight:b.flight,airports:data.airports,package:pkg};
@@ -790,24 +791,36 @@ async function completeBooking() {
   }
 }
 
-function qrValue(booking, passenger) { return `BLYNS-AIRLINES|${booking.PNR}|${passenger.ticketNumber}|${passenger.passengerId}`; }
+function isPassengerCheckedIn(passenger) {
+  return ["checked-in","checkedin","checked"].includes(normal(passenger?.checkInStatus));
+}
+function boardingQrPayload(passenger) {
+  if(!isPassengerCheckedIn(passenger)) return "";
+  return clean(passenger?.boardingPassQrPayload || passenger?.qrPayload || "");
+}
 function renderQr(node, booking, passenger, size=120) {
   if(!node) return;
   node.innerHTML="";
+  const payload=boardingQrPayload(passenger);
+  if(!payload) {
+    node.textContent=isPassengerCheckedIn(passenger) ? "Boarding QR pending" : "Issued after counter / kiosk check-in";
+    node.classList.add("qr-pending");
+    return;
+  }
   if(typeof window.QRCode!=="function") { node.textContent="QR unavailable"; return; }
-  new window.QRCode(node,{text:qrValue(booking,passenger),width:size,height:size,colorDark:"#1d3150",colorLight:"#ffffff",correctLevel:window.QRCode.CorrectLevel?.M || 0});
+  new window.QRCode(node,{text:payload,width:size,height:size,colorDark:"#1d3150",colorLight:"#ffffff",correctLevel:window.QRCode.CorrectLevel?.M || 0});
 }
 function renderConfirmation(result) {
   const {booking,passengers,flight}=result;
   const total=booking.totals?.total ?? 0;
-  $("#confirmation-content").innerHTML = `<div class="success-emblem">✓</div><div class="section-kicker">BOOKING CONFIRMED</div><h1>Your journey is on the books.</h1><p>Your simulated booking has been saved. Keep your booking reference and passenger tickets handy.</p>
+  $("#confirmation-content").innerHTML = `<div class="success-emblem">✓</div><div class="section-kicker">BOOKING CONFIRMED</div><h1>Your journey is on the books.</h1><p>Your simulated payment is complete. Your passenger details are now in the Airline processing queue.</p>
     <div class="confirmation-pnr"><div><small>YOUR BOOKING REFERENCE (PNR)</small><strong id="confirmation-pnr">${esc(booking.PNR)}</strong></div><button data-copy-pnr="${esc(booking.PNR)}">Copy reference</button></div>
     <div class="confirmation-meta"><div class="meta-card"><small>FLIGHT</small><strong>${esc(flight.flightNumber)}</strong></div><div class="meta-card"><small>JOURNEY</small><strong>${esc(airportCode(flight.originAirportId))} → ${esc(airportCode(flight.destinationAirportId))}</strong></div><div class="meta-card"><small>SIMULATED TOTAL</small><strong>${money(total)}</strong></div></div>
-    <div class="confirmation-actions"><button class="btn btn-primary" id="download-documents">Download PDF documents <span>↓</span></button><button class="btn btn-outline" id="manage-current-booking">Manage this booking</button></div>
-    <div class="section-kicker">INDIVIDUAL E-TICKETS</div><h2 style="font:800 20px var(--display);margin:6px 0 14px">Everyone's ticket, all together.</h2>
-    <div class="confirmation-ticket-list">${passengers.map((p,index)=>`<article class="confirmation-ticket"><div class="confirmation-ticket-head"><div><h3>${esc(p.fullName)} ${esc(p.surname)}</h3><small>Ticket number · ${esc(p.ticketNumber)}</small></div><span class="status-tag">Confirmed</span></div><div class="ticket-layout"><div class="ticket-data"><div><small>FLIGHT</small><strong>${esc(flight.flightNumber)}</strong></div><div><small>SEAT</small><strong>${esc(p.seat||"—")}</strong></div><div><small>DEPARTURE</small><strong>${esc(formatTime(flight.scheduledDeparture))}</strong></div><div><small>FROM</small><strong>${esc(airportCode(flight.originAirportId))}</strong></div><div><small>TO</small><strong>${esc(airportCode(flight.destinationAirportId))}</strong></div><div><small>FARE</small><strong>${esc(p.fareClass||"—")}</strong></div></div><div class="qr-large" id="confirm-qr-${index}" aria-label="Ticket QR code"></div></div></article>`).join("")}</div>
-    <div class="confirmation-note">This is a fictional travel document for a private simulation. It is not valid for real-world travel or airport access. Payment is simulated only.</div>`;
-  passengers.forEach((p,index)=>renderQr($(`#confirm-qr-${index}`),booking,p,160));
+    <div class="confirmation-actions"><button class="btn btn-primary" id="download-documents">Download booking itinerary <span>↓</span></button><button class="btn btn-outline" id="manage-current-booking">Manage this booking</button></div>
+    <div class="cancel-panel" style="margin-top:18px"><h3>Check-in is not available yet</h3><p>Your booking is confirmed, but you are not checked in. Boarding pass and QR will only be issued after check-in at the airport counter or self-service kiosk. Keep your PNR for that process.</p></div>
+    <div class="section-kicker">PASSENGER ITINERARY</div><h2 style="font:800 20px var(--display);margin:6px 0 14px">Passenger details</h2>
+    <div class="confirmation-ticket-list">${passengers.map((p,index)=>`<article class="confirmation-ticket"><div class="confirmation-ticket-head"><div><h3>${esc(p.fullName)} ${esc(p.surname)}</h3><small>Passenger ID · ${esc(p.passengerId)} · Ticket number · ${esc(p.ticketNumber)}</small></div><span class="status-tag">Check-in pending</span></div><div class="ticket-layout"><div class="ticket-data"><div><small>FLIGHT</small><strong>${esc(flight.flightNumber)}</strong></div><div><small>SEAT</small><strong>${esc(p.seat||"—")}</strong></div><div><small>DEPARTURE</small><strong>${esc(formatTime(flight.scheduledDeparture))}</strong></div><div><small>FROM</small><strong>${esc(airportCode(flight.originAirportId))}</strong></div><div><small>TO</small><strong>${esc(airportCode(flight.destinationAirportId))}</strong></div><div><small>FARE</small><strong>${esc(p.fareClass||"—")}</strong></div></div><div class="qr-large qr-pending">Boarding pass QR will be issued after check-in.</div></div></article>`).join("")}</div>
+    <div class="confirmation-note">Booking receipt and itinerary only. This document is not a boarding pass and does not provide airport access. Payment is simulated only.</div>`;
   $("#download-documents").onclick=()=>downloadDocuments(result);
   $("#manage-current-booking").onclick=async()=>{
     $("#lookup-pnr").value=booking.PNR;
@@ -821,13 +834,15 @@ function renderConfirmation(result) {
 }
 
 async function refreshTicketDocumentVersions(booking,passengers,flight,tickets) {
-  if (!flight || !passengers.length) return tickets;
+  if (!flight || !passengers.length || !tickets.length) return tickets;
   const snapshot = passengerFlightSnapshot(flight);
   const updates = [];
   const batch = writeBatch(db);
   passengers.forEach(passenger => {
+    if(!isPassengerCheckedIn(passenger)) return;
     const docs = tickets.filter(item => item.passengerId === passenger.passengerId)
       .sort((a,b) => Number(b.version || 0) - Number(a.version || 0));
+    if(!docs.length) return;
     const activeDocs = docs.filter(item => item.status === "active");
     const latestActive = activeDocs[0] || null;
     if (latestActive && sameFlightSnapshot(latestActive.referenceMetadata?.flightSnapshot,snapshot)) return;
@@ -867,6 +882,11 @@ async function lookupBooking(pnr,surname) {
   const flight=flightDoc.exists()?{...flightDoc.data(),id:flightDoc.id}:null;
   let tickets=ticketSnapshot.docs.map(row=>({...row.data(),id:row.id}));
   const cases=caseSnapshot.docs.map(row=>({...row.data(),id:row.id}));
+  passengers.forEach(passenger=>{
+    const activeDocument=tickets.find(item=>item.passengerId===passenger.passengerId && item.status==="active");
+    if(!passenger.boardingPassQrPayload && activeDocument?.boardingPassQrPayload) passenger.boardingPassQrPayload=activeDocument.boardingPassQrPayload;
+    if(!passenger.boardingPassQrPayload && activeDocument?.qrPayload) passenger.boardingPassQrPayload=activeDocument.qrPayload;
+  });
   if (flight) tickets=await refreshTicketDocumentVersions(booking,passengers,flight,tickets);
   const operations=flight?await getDocs(query(collection(db,"flightOperations"),where("flightId","==",booking.flightId))):null;
   return {booking,passengers,flight,tickets,cases,operations:operations?.docs.map(row=>({...row.data(),id:row.id}))||[]};
@@ -878,11 +898,13 @@ function renderManageResult(result) {
   const departureOp=operations.find(o=>o.operationType==="departure");
   const flightStatus=passengerFlightStatus(flight,departureOp);
   const latestCase=cases.sort((a,b)=>toMillis(b.createdAt)-toMillis(a.createdAt))[0];
-  $("#manage-result").innerHTML = `<article class="booking-result-card fade-in"><div class="booking-result-head"><div><div class="section-kicker">BOOKING DETAILS</div><h2>${esc(flight?.flightNumber||booking.flightId||"Flight")}</h2><p>${esc(formatDate(flight?.scheduledDeparture))} · ${esc(booking.passengerCount)} passenger(s) · ${esc(booking.bookingStatus||"confirmed")}</p><div style="margin-top:8px">${safeStatus(booking.bookingStatus||"confirmed")}</div></div><div class="pnr-box"><small>BOOKING REFERENCE</small><strong>${esc(booking.PNR)}</strong></div></div>
+  const openCase=latestCase && ["requested","pending","under-review","in-review","approved"].includes(normal(latestCase.status));
+  $("#manage-result").innerHTML = `<article class="booking-result-card fade-in"><div class="booking-result-head"><div><div class="section-kicker">BOOKING DETAILS</div><h2>${esc(flight?.flightNumber||booking.flightId||"Flight")}</h2><p>${esc(formatDate(flight?.scheduledDeparture))} · ${esc(booking.passengerCount)} passenger(s) · ${esc(booking.bookingStatus||"confirmed")} · Check-in pending</p><div style="margin-top:8px">${safeStatus(booking.bookingStatus||"confirmed")}</div></div><div class="pnr-box"><small>BOOKING REFERENCE</small><strong>${esc(booking.PNR)}</strong></div></div>
       <div class="manage-flight-status"><span>FLIGHT STATUS</span>${safeStatus(flightStatus)}${departureOp?.estimatedDeparture && toMillis(departureOp.estimatedDeparture)!==toMillis(flight?.scheduledDeparture)?`<small>Estimated departure ${esc(formatTime(departureOp.estimatedDeparture))}</small>`:""}${departureOp?.gateId?`<small>Gate ${esc(resourceCode(departureOp.gateId,data.gates))}</small>`:""}${departureOp?.counterIds?.length?`<small>Check-in ${esc(departureOp.counterIds.map(id=>resourceCode(id,data.counters)).join(", "))}</small>`:""}</div><div class="result-flight-strip"><div class="result-flight-point"><strong>${esc(origin)}</strong><small>${esc(airportName(flight?.originAirportId))}</small><small>${esc(formatTime(flight?.scheduledDeparture))}</small></div><div class="result-flight-mid"><b>✈</b>${esc(durationLabel(flight?.scheduledDeparture,flight?.scheduledArrival))}<br>Direct</div><div class="result-flight-point" style="text-align:right"><strong>${esc(dest)}</strong><small>${esc(airportName(flight?.destinationAirportId))}</small><small>${esc(formatTime(flight?.scheduledArrival))}</small></div></div>
-      <div class="section-kicker">PASSENGER TICKETS</div><div class="passenger-ticket-list">${passengers.map((p,index)=>`<div class="ticket-mini"><div><strong>${esc(p.fullName)} ${esc(p.surname)}</strong><small>${esc(p.ticketNumber)} · Seat ${esc(p.seat||"—")}</small><small>${esc(p.fareClass||"—")} · ${esc(p.checkInStatus||"not checked in")}</small></div><div class="ticket-qr" id="manage-qr-${index}"></div></div>`).join("")}</div>
-      <div class="result-actions"><button class="btn btn-primary" id="manage-download">Download PDF documents</button><button class="btn btn-outline" data-copy-pnr="${esc(booking.PNR)}">Copy PNR</button><button class="btn btn-outline" id="manage-print">Print / save PDF</button></div>
-      ${latestCase?`<div class="cancel-panel"><h3>Cancellation / refund request</h3><p>A request is already recorded: <strong>${esc(latestCase.status||"requested")}</strong>. No real refund is involved.</p></div>`:booking.bookingStatus==="confirmed"?`<div class="cancel-panel"><h3>Need to cancel this booking?</h3><p>Submit a cancellation/refund request for Admin review. No real refund or payment reversal will occur.</p><form id="cancel-request-form" class="cancel-form"><div class="form-field"><label for="cancel-reason">REASON</label><select id="cancel-reason" required><option value="change-of-plans">Change of plans</option><option value="duplicate-booking">Duplicate booking</option><option value="flight-disruption">Flight disruption</option><option value="other">Other</option></select></div><button class="btn btn-warning" type="submit">Request cancellation</button></form></div>`:`<div class="cancel-panel"><h3>Booking status: ${esc(booking.bookingStatus)}</h3><p>This booking is not currently available for a new cancellation request.</p></div>`}
+      <div class="section-kicker">PASSENGER ITINERARY</div><div class="passenger-ticket-list">${passengers.map((p,index)=>`<div class="ticket-mini"><div><strong>${esc(p.fullName)} ${esc(p.surname)}</strong><small>${esc(p.ticketNumber)} · Seat ${esc(p.seat||"—")}</small><small>${esc(p.fareClass||"—")} · ${esc(p.checkInStatus||"not checked in")}</small></div><div class="ticket-qr ${boardingQrPayload(p)?"":"qr-pending"}" id="manage-qr-${index}">${boardingQrPayload(p)?"":"QR after check-in"}</div></div>`).join("")}</div>
+      <div class="aside-note">Boarding pass QR is issued only after check-in at the airport counter or self-service kiosk. This booking is not a boarding pass.</div>
+      <div class="result-actions"><button class="btn btn-primary" id="manage-download">Download booking itinerary</button><button class="btn btn-outline" data-copy-pnr="${esc(booking.PNR)}">Copy PNR</button><button class="btn btn-outline" id="manage-print">Print / save PDF</button></div>
+      ${openCase?`<div class="cancel-panel"><h3>Cancellation / refund request</h3><p>Your cancellation/refund request is with Blyns Airlines. Current status: <strong>${esc(latestCase.status||"requested")}</strong>. The Airline Admin will review it; no real refund is involved.</p></div>`:booking.bookingStatus==="confirmed"?`<div class="cancel-panel"><h3>Need to cancel this booking?</h3><p>${latestCase?.status==="rejected"?"Your previous request was rejected. You may submit a new request if needed. ":""}Send a cancellation/refund request to Blyns Airlines. The Airline Admin will review the request. No real refund or payment reversal will occur.</p><form id="cancel-request-form" class="cancel-form"><div class="form-field"><label for="cancel-reason">REASON</label><select id="cancel-reason" required><option value="change-of-plans">Change of plans</option><option value="duplicate-booking">Duplicate booking</option><option value="flight-disruption">Flight disruption</option><option value="other">Other</option></select></div><button class="btn btn-warning" type="submit">Request cancellation</button></form></div>`:`<div class="cancel-panel"><h3>Booking status: ${esc(booking.bookingStatus)}</h3><p>This booking is not currently available for a new cancellation request.</p></div>`}
       <div class="aside-note">${departureOp?.gateId?`Departure gate assignment: ${esc(departureOp.gateId)} · `:""}Flight and local airport details may change. Check the passenger Flight Information page for the latest simulated airport updates.</div>
     </article>`;
   passengers.forEach((p,index)=>renderQr($(`#manage-qr-${index}`),booking,p,100));
@@ -892,7 +914,7 @@ function renderManageResult(result) {
 }
 async function submitCancellationRequest(result,reason) {
   const {booking,cases}=result;
-  if(cases.some(item=>["requested","pending","approved"].includes(normal(item.status)))) {
+  if(cases.some(item=>["requested","pending","under-review","in-review","approved"].includes(normal(item.status)))) {
     toast("A cancellation/refund request is already open for this booking.","error"); return;
   }
   if(!["confirmed","paid","simulated-paid"].map(normal).includes(normal(booking.bookingStatus)) && booking.bookingStatus!=="confirmed") {
@@ -902,27 +924,28 @@ async function submitCancellationRequest(result,reason) {
   try {
     const caseId=randomId("CASE");
     const amount=Number(booking.totals?.total ?? booking.totalAmount ?? 0);
-    const caseDoc={caseId,bookingId:booking.bookingId,PNR:booking.PNR,requestedBy:"passenger",reason,status:"requested",simulatedRefundAmount:amount,createdAt:serverTimestamp(),processedAt:null};
+    const caseDoc={caseId,bookingId:booking.bookingId,PNR:booking.PNR,flightId:booking.flightId,requestedBy:"passenger",requestType:"cancellation-refund",reason,status:"requested",simulatedRefundAmount:amount,currency:"MYR",bookingStatusBeforeRequest:booking.bookingStatus,createdAt:serverTimestamp(),processedAt:null};
     const batch=writeBatch(db);
     batch.set(doc(db,"cancellationsRefunds",caseId),caseDoc);
-    batch.update(doc(db,"bookings",booking.id || booking.PNR),{bookingStatus:"cancellation-requested"});
+    batch.update(doc(db,"bookings",booking.id || booking.PNR),{bookingStatus:"cancellation-requested",refundRequestStatus:"requested",refundRequestId:caseId});
     await batch.commit();
     booking.bookingStatus="cancellation-requested";
     result.cases.push({...caseDoc,createdAt:new Date()});
     setBusy(false);
     renderManageResult(result);
-    toast("Cancellation request recorded for Admin review.","success");
+    toast("Refund/cancellation request sent to Blyns Airlines for review.","success");
   } catch(error) { setBusy(false); toast(errorText(error),"error"); }
 }
 
 function qrDataUrl(booking,passenger) {
   return new Promise(resolve=>{
-    if(typeof window.QRCode!=="function") return resolve(null);
+    const payload=boardingQrPayload(passenger);
+    if(!payload || typeof window.QRCode!=="function") return resolve(null);
     const holder=document.createElement("div");
     holder.style.position="fixed";holder.style.left="-9999px";holder.style.top="-9999px";
     document.body.append(holder);
     try {
-      new window.QRCode(holder,{text:qrValue(booking,passenger),width:240,height:240,colorDark:"#1d3150",colorLight:"#ffffff",correctLevel:window.QRCode.CorrectLevel?.M||0});
+      new window.QRCode(holder,{text:payload,width:240,height:240,colorDark:"#1d3150",colorLight:"#ffffff",correctLevel:window.QRCode.CorrectLevel?.M||0});
       setTimeout(()=>{
         const canvas=holder.querySelector("canvas");
         const img=holder.querySelector("img");
@@ -939,7 +962,7 @@ async function downloadDocuments(result) {
     toast("PDF library is unavailable. Use Print / Save as PDF instead.","error");
     window.print(); return;
   }
-  setBusy(true,"Preparing your travel documents","Creating a booking receipt and individual e-tickets.");
+  setBusy(true,"Preparing your booking itinerary","Creating the receipt and passenger itinerary without an unissued boarding-pass QR.");
   try {
     const JsPDF=window.jspdf.jsPDF;
     const pdf=new JsPDF({orientation:"portrait",unit:"mm",format:"a4"});
@@ -950,7 +973,7 @@ async function downloadDocuments(result) {
     pdf.setTextColor(35,58,89);pdf.setFont("helvetica","bold");pdf.setFontSize(18);pdf.text("BLYNS AIRLINES",margin,20);
     pdf.setFont("helvetica","normal");pdf.setFontSize(8);pdf.setTextColor(105,128,158);pdf.text("PRIVATE FLIGHT SIMULATION  /  BOOKING RECEIPT",margin,28);
     pdf.setTextColor(50,94,151);pdf.setFont("helvetica","bold");pdf.setFontSize(11);pdf.text(`PNR  ${booking.PNR}`,margin,39);
-    pdf.setTextColor(35,58,89);pdf.setFontSize(15);pdf.text("Booking receipt",margin,62);
+    pdf.setTextColor(35,58,89);pdf.setFontSize(15);pdf.text("Booking receipt & itinerary",margin,62);
     pdf.setFont("helvetica","normal");pdf.setFontSize(9);pdf.setTextColor(104,120,141);
     pdf.text(`Booking ID: ${booking.bookingId}`,margin,72);
     const createdLabel = formatDate(booking.createdAt);
@@ -986,7 +1009,7 @@ async function downloadDocuments(result) {
       pdf.addPage();
       pdf.setFillColor(237,244,255);pdf.rect(0,0,pageW,37,"F");
       pdf.setFont("helvetica","bold");pdf.setFontSize(16);pdf.setTextColor(35,58,89);pdf.text("BLYNS AIRLINES",margin,18);
-      pdf.setFont("helvetica","normal");pdf.setFontSize(8);pdf.setTextColor(105,128,158);pdf.text("E-TICKET / ITINERARY  ·  SIMULATION DOCUMENT",margin,26);
+      pdf.setFont("helvetica","normal");pdf.setFontSize(8);pdf.setTextColor(105,128,158);pdf.text("PASSENGER ITINERARY  ·  SIMULATION DOCUMENT",margin,26);
       pdf.setFont("helvetica","bold");pdf.setTextColor(45,92,151);pdf.setFontSize(11);pdf.text(`BOOKING  ${booking.PNR}`,margin,48);
       pdf.setTextColor(40,61,90);pdf.setFontSize(15);pdf.text(`${p.fullName} ${p.surname}`,margin,64);
       pdf.setFont("helvetica","normal");pdf.setFontSize(9);pdf.setTextColor(100,119,143);
@@ -1005,15 +1028,22 @@ async function downloadDocuments(result) {
       pdf.text(`Baggage  ${allowance.checkedKg||0} kg checked (${allowance.model==="shared"?"shared booking":"per passenger"})  ·  ${allowance.cabinKg||0} kg cabin`,margin,177);
       if(p.mealChoice) pdf.text(`Meal  ${p.mealChoice}`,margin,185);
       const qr=await qrDataUrl(booking,p);
-      if(qr) pdf.addImage(qr,"PNG",142,93,48,48);
-      pdf.setFont("helvetica","bold");pdf.setFontSize(7);pdf.setTextColor(126,143,164);pdf.text("PASSENGER QR",166,146,{align:"center"});
+      if(qr) {
+        pdf.addImage(qr,"PNG",142,93,48,48);
+        pdf.setFont("helvetica","bold");pdf.setFontSize(7);pdf.setTextColor(126,143,164);pdf.text("BOARDING PASS QR",166,146,{align:"center"});
+      } else {
+        const checkedIn = isPassengerCheckedIn(p);
+        pdf.setFillColor(244,247,252);pdf.roundedRect(128,99,62,38,3,3,"F");
+        pdf.setFont("helvetica","bold");pdf.setFontSize(8);pdf.setTextColor(108,125,148);pdf.text(checkedIn ? "QR PENDING" : "NOT CHECKED IN",159,113,{align:"center"});
+        pdf.setFont("helvetica","normal");pdf.setFontSize(6);pdf.text(checkedIn ? "Boarding QR pending" : "QR issued at counter / kiosk",159,122,{align:"center"});
+      }
       pdf.setDrawColor(219,230,244);pdf.line(margin,198,pageW-margin,198);
-      pdf.setFont("helvetica","normal");pdf.setFontSize(8);pdf.setTextColor(144,157,176);pdf.text("Fictional simulation record. Not valid for real-world travel.",margin,208);
-      pdf.setFont("helvetica","bold");pdf.setTextColor(179,130,64);pdf.text("NO REAL PAYMENT · NO REAL IDENTITY VERIFICATION",margin,218);
+      pdf.setFont("helvetica","normal");pdf.setFontSize(8);pdf.setTextColor(144,157,176);pdf.text("Booking itinerary only. Not a boarding pass or airport access document.",margin,208);
+      pdf.setFont("helvetica","bold");pdf.setTextColor(179,130,64);pdf.text("SIMULATED PAYMENT · CHECK-IN REQUIRED AT AIRPORT",margin,218);
     }
-    pdf.save(`Blyns-Airlines-${booking.PNR}-Travel-Documents.pdf`);
+    pdf.save(`Blyns-Airlines-${booking.PNR}-Booking-Itinerary.pdf`);
     setBusy(false);
-    toast("Your booking receipt and e-tickets are ready.","success");
+    toast("Your booking receipt and itinerary are ready.","success");
   } catch(error) {
     setBusy(false);
     toast(`PDF could not be generated: ${errorText(error)}. Use Print / Save as PDF instead.`,"error");
