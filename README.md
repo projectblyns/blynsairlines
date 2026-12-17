@@ -37,7 +37,7 @@ Blyns Airlines ialah simulasi persendirian untuk kegunaan sendiri dan komuniti k
 
 Koleksi sedia ada sahaja: `airports`, `terminals`, `gates`, `counters`, `baggageBelts`, `aircraft`, `seatMaps`, `flights`, `flightOperations`, `faresPackages`, `staff`, dan dokumen PIN `adminAccess/shared`.
 
-Struktur dan medan dokumen Firestore dikekalkan mengikut blueprint. Perubahan ini tidak menambah collection atau medan tambahan kepada dokumen flight/operation. Tiada had rekod buatan aplikasi. Operasi bulk delete/update yang menggunakan Firestore batch dipecahkan mengikut had teknikal batch.
+Nama koleksi dan struktur utama Firestore dikekalkan mengikut blueprint. Tiada koleksi baharu. Dalam revisi v0.4.3.3, satu medan pilihan `showOnFids` (boolean) ditambah pada dokumen sedia ada `flightOperations` kerana fungsi tunjuk/sembunyi FIDS yang diminta. Tiada had rekod buatan aplikasi. Operasi bulk delete/update yang menggunakan Firestore batch dipecahkan mengikut had teknikal batch.
 
 ## Penyelarasan status
 
@@ -80,3 +80,22 @@ Ini ialah paparan ringkas read-only yang diminta lebih awal daripada Phase 4. Ia
 ## Nota komuniti kecil
 
 PIN Admin ialah UI gate sahaja. Oleh sebab Auth/backend tidak digunakan dan Phase 2 Rules membenarkan CRUD terus, kekalkan penggunaan dalaman dan data simulasi.
+
+
+## Revisi v0.4.3.3 — Aircraft / Seat Map / Flight Status
+
+- Document ID kini ditetapkan mengikut ID utama rekod, bukan ID hubungan. Seat Map disimpan menggunakan `seatMapId`; Flight disimpan menggunakan `flightId`. Ini mengelakkan rekod tersimpan di bawah ID Aircraft.
+- Pautan Seat Map ↔ Aircraft dibetulkan dan disimpan secara atomik: `seatMaps.aircraftId` sepadan dengan `aircraft.seatMapId`.
+- Pautan Flight ↔ Flight Operations menggunakan `flightId` yang sama. Airport Admin mempunyai fallback untuk rekod lama yang terdahulu tersimpan dengan `aircraftId`; apabila rekod lama diedit/disimpan semula, ia dipindahkan ke document ID yang betul.
+- Local status Airport kini menyokong `cancelled`. Ia tidak mengubah `flights.status` milik Airline.
+- Airport Admin boleh menanda **Show this operation on FIDS**. Medan `flightOperations.showOnFids` ialah boolean; medan yang tiada dianggap `true` untuk keserasian rekod lama, manakala `false` menyembunyikan operasi daripada ketiga-tiga FIDS.
+- Hanya satu medan tambahan dalam dokumen koleksi sedia ada `flightOperations` diperlukan untuk pilihan paparan; tiada koleksi baharu atau perubahan Firebase Rules.
+
+### Nota migrasi data lama
+Rekod Seat Map/Flight lama yang salah kunci akan dipaparkan menggunakan fallback jika pautan datanya masih tersedia. Apabila rekod berkenaan diedit dan disimpan semula, ia dimigrasikan ke primary document ID yang betul. Rekod lama yang pernah tertindih oleh rekod lain tidak boleh dipulihkan secara automatik.
+
+### Ujian v0.4.3.3
+- JavaScript syntax: passed.
+- HTML parsing: passed.
+- Firestore mock-flow: passed for linking, legacy migration, airline status lookup and FIDS cancellation/visibility rules.
+- Live Firebase and Cloudflare deployment: not executed from this environment.

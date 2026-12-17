@@ -31,3 +31,34 @@ Pre-Phase FIDS ialah paparan ringkas yang diminta pengguna, bukan penggantian Ph
 - Static audit for unbounded listing: passed.
 - Static audit for schema preservation: passed.
 - Firebase Emulator/live Firebase and browser deployment: not run; requires the user's Firebase project and deployment environment.
+
+
+## v0.4.3.3 — Aircraft/Seat Map Linking, Flight ID & Local FIDS Visibility
+
+**Tarikh:** 17 Disember 2026
+
+### Isu asal
+- Simpan Aircraft gagal apabila Seat Map yang dipilih tidak dijumpai walaupun Seat Map boleh dipautkan kepada Aircraft dari arah sebaliknya.
+- Pautan Aircraft ↔ Seat Map kelihatan tidak konsisten.
+- Airport Admin memaparkan Airline Status sebagai `unknown` kerana Flight dan Flight Operation boleh menggunakan kunci dokumen yang berbeza.
+- Airport Admin memerlukan pilihan local status `cancelled` dan kawalan untuk menyembunyikan atau memaparkan operasi pada FIDS.
+
+### Perubahan
+- Tetapkan ID dokumen mengikut primary ID setiap modul: `aircraftId`, `seatMapId`, `flightId`, `packageId`, `airportId`, `terminalId`, `gateId`, `counterId`, `beltId`, `operationId` dan `staffId`.
+- Betulkan punca utama: `seatMaps` tidak lagi disimpan menggunakan `aircraftId` sebagai document ID; `flights` tidak lagi disimpan menggunakan `aircraftId` sebagai document ID.
+- Seat Map dan Aircraft kini menyimpan rujukan dua hala yang sepadan: `seatMaps.aircraftId` ↔ `aircraft.seatMapId`.
+- Flight dan Flight Operations kini menggunakan `flightId` yang sama; Airport Admin juga boleh membaca pautan data lama berdasarkan `aircraftId` sebagai fallback.
+- Apabila rekod lama Seat Map atau Flight disimpan semula, kod akan memindahkannya ke document ID yang betul dan mengemas kini pautan operasi berkaitan.
+- Tambah local status `cancelled` dalam Airport Admin. Status ini mengubah paparan FIDS kepada CANCELLED tanpa mengubah `flights.status` milik Airline.
+- Tambah medan boolean `showOnFids` dalam dokumen sedia ada `flightOperations`; default ialah `true`, dan nilai `false` menyembunyikan operasi daripada Main/Departure/Arrival FIDS.
+- Kekalkan Firestore collection names, konfigurasi Firebase, PIN, Rules, dan sambungan terus Firebase Web SDK. Tiada collection atau service baharu.
+
+### Skop kekal
+Hanya pembaikan hubungan data Aircraft/Seat Map/Flight/Flight Operations serta pilihan local cancellation dan FIDS visibility. Tiada modul atau portal baharu.
+
+### Status ujian
+- JavaScript syntax: passed.
+- HTML parsing: passed.
+- CSS structural check: passed (tiada CSS berubah).
+- Firestore mock-flow: passed — canonical document keys, reciprocal Seat Map/Aircraft link, legacy Seat Map migration, legacy Flight/Flight Operation migration, local cancellation and FIDS visibility.
+- Firebase live and deployed browser verification: pending user test.

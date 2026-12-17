@@ -127,18 +127,42 @@ function cleanFirestoreData(data) {
   return result;
 }
 
-async function saveFlightWithOperations(id, data) {
+// Every Phase 2 collection must be stored under its own primary ID field.
+// Do not use relationship fields (for example aircraftId on a flight) as document IDs.
+const DOCUMENT_ID_FIELDS = {
+  aircraft: "aircraftId", seatmaps: "seatMapId", flights: "flightId", packages: "packageId",
+  airports: "airportId", terminals: "terminalId", gates: "gateId", counters: "counterId",
+  belts: "beltId", operations: "operationId", staff: "staffId"
+};
+function documentIdForPage(page, data, record = null) {
+  const field = DOCUMENT_ID_FIELDS[page];
+  return String((field && (data?.[field] || record?.[field])) || record?.id || "").trim();
+}
+
+async function saveFlightWithOperations(id, data, legacyDocumentId = "") {
   const flightRef = doc(db, "flights", id);
-  const oldSnapshot = await getDoc(flightRef);
-  const oldFlight = oldSnapshot.exists() ? oldSnapshot.data() : null;
-  const operationSnapshot = await getDocs(query(collection(db, "flightOperations"), where("flightId", "==", id)));
-  const oldOperations = operationSnapshot.docs.map(rowFromSnapshot);
+  const canonicalSnapshot = await getDoc(flightRef);
+  const legacySnapshot = legacyDocumentId && legacyDocumentId !== id
+    ? await getDoc(doc(db, "flights", legacyDocumentId)) : null;
+  let oldSnapshot = canonicalSnapshot.exists() ? canonicalSnapshot : (legacySnapshot?.exists() ? legacySnapshot : null);
+  if (!oldSnapshot) {
+    const matching = await getDocs(query(collection(db, "flights"), where("flightId", "==", id)));
+    if (!matching.empty) oldSnapshot = matching.docs[0];
+  }
+  const oldFlight = oldSnapshot ? oldSnapshot.data() : null;
+  const flightIdsToFind = [...new Set([id, legacyDocumentId, oldFlight?.flightId].filter(Boolean))];
+  const operationRows = await Promise.all(flightIdsToFind.map(value => getDocs(query(collection(db, "flightOperations"), where("flightId", "==", value)))));
+  const oldOperationMap = new Map();
+  operationRows.forEach(snapshot => snapshot.docs.forEach(item => oldOperationMap.set(item.id, rowFromSnapshot(item))));
+  const oldOperations = [...oldOperationMap.values()];
   const desired = [
     { airportId: data.originAirportId, operationType: "departure" },
     { airportId: data.destinationAirportId, operationType: "arrival" }
   ];
   const batch = writeBatch(db);
-  batch.set(flightRef, cleanFirestoreData(data), { merge: true });
+  batch.set(flightRef, { ...cleanFirestoreData(data), flightId: id }, { merge: true });
+  if (legacySnapshot?.exists() && legacyDocumentId !== id) batch.delete(doc(db, "flights", legacyDocumentId));
+  if (oldSnapshot && oldSnapshot.id !== id && oldSnapshot.id !== legacyDocumentId) batch.delete(doc(db, "flights", oldSnapshot.id));
   const keptIds = new Set();
 
   for (const item of desired) {
@@ -194,46 +218,75 @@ async function saveFlightWithOperations(id, data) {
 }
 function previousScheduleSafe(flight, field) { return flight?.[field] || ""; }
 
+async function findSeatMapDocument(reference) {
+  const key = String(reference || "").trim();
+  if (!key) return null;
+  const direct = await getDoc(doc(db, "seatMaps", key));
+  if (direct.exists()) return { id: direct.id, data: direct.data() };
+  const matches = await getDocs(query(collection(db, "seatMaps"), where("seatMapId", "==", key)));
+  if (!matches.empty) return { id: matches.docs[0].id, data: matches.docs[0].data() };
+  return null;
+}
+
+async function detachSeatMapFromAircraft(reference, aircraftId, batch) {
+  const found = await findSeatMapDocument(reference);
+  if (!found) return;
+  const mapId = String(found.data.seatMapId || found.id);
+  if (found.data.aircraftId && found.data.aircraftId !== aircraftId) return;
+  batch.set(doc(db, "seatMaps", mapId), { ...cleanFirestoreData(found.data), seatMapId: mapId, aircraftId: "" }, { merge: true });
+  if (found.id !== mapId) batch.delete(doc(db, "seatMaps", found.id));
+}
+
 async function saveAircraftWithSeatMap(id, data) {
   const aircraftRef = doc(db, "aircraft", id);
   const oldSnapshot = await getDoc(aircraftRef);
   const oldAircraft = oldSnapshot.exists() ? oldSnapshot.data() : null;
   const batch = writeBatch(db);
-  batch.set(aircraftRef, cleanFirestoreData(data), { merge: true });
-
-  const oldMapId = oldAircraft?.seatMapId || "";
-  const newMapId = data.seatMapId || "";
-  if (oldMapId && oldMapId !== newMapId) {
-    const oldMapRef = doc(db, "seatMaps", oldMapId);
-    const oldMapSnapshot = await getDoc(oldMapRef);
-    if (oldMapSnapshot.exists() && oldMapSnapshot.data().aircraftId === id) {
-      batch.set(oldMapRef, { aircraftId: "" }, { merge: true });
-    }
+  const oldMapId = String(oldAircraft?.seatMapId || "").trim();
+  const requestedMapId = String(data.seatMapId || "").trim();
+  const requestedMap = requestedMapId ? await findSeatMapDocument(requestedMapId) : null;
+  if (requestedMapId && !requestedMap) {
+    throw new Error(`Seat map tidak ditemui. Rujukan yang dipilih: ${requestedMapId}. Pastikan rekod seat map telah disimpan.`);
   }
-  if (newMapId) {
-    const mapRef = doc(db, "seatMaps", newMapId);
-    const mapSnapshot = await getDoc(mapRef);
-    if (!mapSnapshot.exists()) throw new Error("Seat map yang dipilih tidak ditemui.");
-    const mapData = mapSnapshot.data();
+  const canonicalMapId = requestedMap ? String(requestedMap.data.seatMapId || requestedMap.id) : "";
+  const oldMap = oldMapId ? await findSeatMapDocument(oldMapId) : null;
+  const oldCanonicalMapId = oldMap ? String(oldMap.data.seatMapId || oldMap.id) : oldMapId;
+
+  if (oldCanonicalMapId && oldCanonicalMapId !== canonicalMapId) {
+    await detachSeatMapFromAircraft(oldMapId, id, batch);
+  }
+
+  if (requestedMap) {
+    const mapData = requestedMap.data;
     const seatCount = Array.isArray(mapData.seatDefinitions) ? mapData.seatDefinitions.length : 0;
     if (seatCount > Number(data.capacity || 0)) throw new Error(`Seat map mempunyai ${seatCount} tempat duduk, melebihi kapasiti aircraft (${data.capacity}).`);
-    if (mapData.model && data.model && mapData.model !== data.model) throw new Error("Seat map ini dibina untuk model aircraft yang berbeza. Cipta seat map yang sepadan sebelum menukarnya.");
-    if (mapData.aircraftId && mapData.aircraftId !== id) {
-      const previousAircraftRef = doc(db, "aircraft", mapData.aircraftId);
-      const previousAircraftSnapshot = await getDoc(previousAircraftRef);
-      if (previousAircraftSnapshot.exists() && previousAircraftSnapshot.data().seatMapId === newMapId) {
-        batch.set(previousAircraftRef, { seatMapId: "" }, { merge: true });
+    if (mapData.model && data.model && String(mapData.model).trim() !== String(data.model).trim()) {
+      throw new Error("Seat map ini dibina untuk model aircraft yang berbeza. Pilih seat map yang sepadan.");
+    }
+
+    const previousAircraftId = String(mapData.aircraftId || "").trim();
+    if (previousAircraftId && previousAircraftId !== id) {
+      const previousAircraftSnapshot = await getDoc(doc(db, "aircraft", previousAircraftId));
+      if (previousAircraftSnapshot.exists()) {
+        const previousAircraft = previousAircraftSnapshot.data();
+        if ([requestedMapId, requestedMap.id, canonicalMapId].includes(String(previousAircraft.seatMapId || ""))) {
+          batch.set(doc(db, "aircraft", previousAircraftId), { seatMapId: "" }, { merge: true });
+        }
       }
     }
-    batch.set(mapRef, { aircraftId: id }, { merge: true });
+
+    const normalizedMap = { ...cleanFirestoreData(mapData), seatMapId: canonicalMapId, aircraftId: id };
+    batch.set(doc(db, "seatMaps", canonicalMapId), normalizedMap, { merge: true });
+    if (requestedMap.id !== canonicalMapId) batch.delete(doc(db, "seatMaps", requestedMap.id));
   }
+
+  batch.set(aircraftRef, { ...cleanFirestoreData(data), aircraftId: id, seatMapId: canonicalMapId }, { merge: true });
   await batch.commit();
 }
 
-async function saveSeatMapWithAircraft(id, data) {
-  const mapRef = doc(db, "seatMaps", id);
-  const oldSnapshot = await getDoc(mapRef);
-  const oldMap = oldSnapshot.exists() ? oldSnapshot.data() : null;
+async function saveSeatMapWithAircraft(id, data, legacyDocumentId = "") {
+  const mapId = String(data.seatMapId || id || "").trim();
+  if (!mapId) throw new Error("Seat Map ID tidak sah.");
   const newAircraftId = String(data.aircraftId || "").trim();
   if (!newAircraftId) throw new Error("Pilih aircraft sebelum menyimpan seat map.");
   const aircraft = await getRecord("aircraft", newAircraftId);
@@ -245,36 +298,54 @@ async function saveSeatMapWithAircraft(id, data) {
   if (seatCount !== capacity) throw new Error(`Seat map mempunyai ${seatCount} tempat duduk tetapi kapasiti aircraft ${aircraft.registration || newAircraftId} ialah ${capacity}. Laraskan rows/columns supaya jumlah tempat duduk sama dengan kapasiti.`);
   const codes = seatDefinitions.map(seat => String(seat.seatCode || ""));
   if (codes.some(code => !code) || new Set(codes).size !== codes.length) throw new Error("Seat code kosong atau berulang dikesan. Semak bilangan rows dan columns.");
+  data.seatMapId = mapId;
   data.aircraftId = newAircraftId;
   data.model = aircraft.model;
 
+  const legacyKey = String(legacyDocumentId || id || "").trim();
+  const canonicalRef = doc(db, "seatMaps", mapId);
+  let oldSnapshot = await getDoc(canonicalRef);
+  if (!oldSnapshot.exists() && legacyKey && legacyKey !== mapId) oldSnapshot = await getDoc(doc(db, "seatMaps", legacyKey));
+  if (!oldSnapshot.exists()) {
+    const matches = await getDocs(query(collection(db, "seatMaps"), where("seatMapId", "==", mapId)));
+    if (!matches.empty) oldSnapshot = matches.docs[0];
+  }
+  const oldMap = oldSnapshot.exists() ? oldSnapshot.data() : null;
   const batch = writeBatch(db);
-  batch.set(mapRef, cleanFirestoreData(data), { merge: true });
+
   if (oldMap?.aircraftId && oldMap.aircraftId !== newAircraftId) {
-    const oldAircraftRef = doc(db, "aircraft", oldMap.aircraftId);
-    const oldAircraftSnapshot = await getDoc(oldAircraftRef);
-    if (oldAircraftSnapshot.exists() && oldAircraftSnapshot.data().seatMapId === id) {
-      batch.set(oldAircraftRef, { seatMapId: "" }, { merge: true });
+    const previousAircraftRef = doc(db, "aircraft", oldMap.aircraftId);
+    const previousAircraftSnapshot = await getDoc(previousAircraftRef);
+    if (previousAircraftSnapshot.exists()) {
+      const previousAircraft = previousAircraftSnapshot.data();
+      if ([mapId, oldSnapshot.id].includes(String(previousAircraft.seatMapId || ""))) {
+        batch.set(previousAircraftRef, { seatMapId: "" }, { merge: true });
+      }
     }
   }
-  if (aircraft.seatMapId && aircraft.seatMapId !== id) {
-    const previousMapRef = doc(db, "seatMaps", aircraft.seatMapId);
-    const previousMapSnapshot = await getDoc(previousMapRef);
-    if (previousMapSnapshot.exists() && previousMapSnapshot.data().aircraftId === newAircraftId) {
-      batch.set(previousMapRef, { aircraftId: "" }, { merge: true });
-    }
+
+  if (aircraft.seatMapId) {
+    const currentAircraftMap = await findSeatMapDocument(aircraft.seatMapId);
+    const currentCanonicalMapId = currentAircraftMap ? String(currentAircraftMap.data.seatMapId || currentAircraftMap.id) : String(aircraft.seatMapId);
+    if (currentCanonicalMapId !== mapId) await detachSeatMapFromAircraft(aircraft.seatMapId, newAircraftId, batch);
   }
-  batch.set(doc(db, "aircraft", newAircraftId), { seatMapId: id }, { merge: true });
-  // Seat map and aircraft backlink are saved in one direct Firestore batch.
+
+  batch.set(canonicalRef, { ...cleanFirestoreData(data), seatMapId: mapId, aircraftId: newAircraftId }, { merge: true });
+  if (oldSnapshot.exists() && oldSnapshot.id !== mapId) batch.delete(doc(db, "seatMaps", oldSnapshot.id));
+  if (legacyKey && legacyKey !== mapId && legacyKey !== oldSnapshot.id) {
+    const legacy = await getDoc(doc(db, "seatMaps", legacyKey));
+    if (legacy.exists()) batch.delete(doc(db, "seatMaps", legacyKey));
+  }
+  batch.set(doc(db, "aircraft", newAircraftId), { aircraftId: newAircraftId, seatMapId: mapId }, { merge: true });
   await batch.commit();
 }
 
-async function saveRecord(collectionName, id, data) {
+async function saveRecord(collectionName, id, data, legacyDocumentId = "") {
   assertCollection(collectionName);
   if (!id) throw new Error("Dokumen ID tidak sah.");
-  if (collectionName === "flights") return saveFlightWithOperations(id, data);
+  if (collectionName === "flights") return saveFlightWithOperations(id, data, legacyDocumentId);
   if (collectionName === "aircraft") return saveAircraftWithSeatMap(id, data);
-  if (collectionName === "seatMaps") return saveSeatMapWithAircraft(id, data);
+  if (collectionName === "seatMaps") return saveSeatMapWithAircraft(id, data, legacyDocumentId);
   await setDoc(doc(db, collectionName, id), cleanFirestoreData(data), { merge: true });
 }
 
@@ -431,9 +502,12 @@ async function loadCollections(collections, airportScoped = []) {
 }
 
 async function loadRelatedFlights(operations) {
-  const ids = [...new Set((operations || []).map(row => row.flightId).filter(Boolean))];
-  const records = await Promise.all(ids.map(id => getRecord("flights", id)));
-  return records.filter(Boolean);
+  const ids = new Set((operations || []).map(row => String(row.flightId || "")).filter(Boolean));
+  if (!ids.size) return [];
+  // Read all small-community flight records once so older records whose document ID
+  // was mistakenly keyed by aircraftId can still show their airline status.
+  const records = await queryCollection("flights");
+  return records.filter(flight => ids.has(String(flight.id || "")) || ids.has(String(flight.flightId || "")) || ids.has(String(flight.aircraftId || "")));
 }
 
 async function pageData(page) {
@@ -637,8 +711,13 @@ function overviewPage() {
     <section class="panel"><div class="panel-head"><div><h3>Airport facilities</h3><p>Manage local terminal resources</p></div></div><div class="panel-body"><div class="quick-links"><button class="quick-link" data-nav="airports"><strong>Airports</strong><span>Airport registry</span></button><button class="quick-link" data-nav="terminals"><strong>Terminals</strong><span>Terminal directory</span></button><button class="quick-link" data-nav="gates"><strong>Gates</strong><span>${gates.length} registered</span></button><button class="quick-link" data-nav="counters"><strong>Check-in Counters</strong><span>${counters.length} registered</span></button><button class="quick-link" data-nav="belts"><strong>Baggage Belts</strong><span>${belts.length} registered</span></button><button class="quick-link" data-nav="staff"><strong>Airport Staff</strong><span>Staff ID records</span></button></div></div></section></div>`;
 }
 function airportCode(id, airports = state.cache.airports || []) { const found = airports.find(a => (a.airportId || a.id) === id); return found?.code || id || "—"; }
-function flightNumber(id, flights = state.cache.flights || []) { return flights.find(f => (f.flightId || f.id) === id)?.flightNumber || id || "—"; }
-function flightStatus(id, flights = state.cache.flights || []) { return flights.find(f => (f.flightId || f.id) === id)?.status || ""; }
+function linkedFlight(id, flights = state.cache.flights || []) {
+  return flights.find(f => String(f.flightId || f.id) === String(id) || String(f.id) === String(id))
+    || flights.find(f => String(f.aircraftId || "") === String(id))
+    || null;
+}
+function flightNumber(id, flights = state.cache.flights || []) { return linkedFlight(id, flights)?.flightNumber || id || "—"; }
+function flightStatus(id, flights = state.cache.flights || []) { return linkedFlight(id, flights)?.status || "not-linked"; }
 function operationAirlineStatus(operation, flights = state.cache.flights || []) {
   return flightStatus(operation.flightId, flights) || "unknown";
 }
@@ -705,9 +784,9 @@ function operationTable(rows) {
   const belts = state.cache.baggageBelts || [];
   const body = rows.map(row => {
     const counterLabels = (row.counterIds || []).map(id => resourceCode(id, counters)).filter(Boolean).join(", ") || "—";
-    return `<tr data-search="${esc(`${flightNumber(row.flightId, flights)} ${row.operationType} ${row.status} ${operationAirlineStatus(row, flights)}`.toLowerCase())}"><td><strong>${esc(flightNumber(row.flightId, flights))}</strong><span class="table-secondary">${esc(row.flightId)}</span></td><td>${pill(row.operationType)}</td><td>${pill(operationAirlineStatus(row, flights))}</td><td>${esc(resourceCode(row.gateId, gates) || "Not assigned")}</td><td>${esc(counterLabels)}</td><td>${esc(resourceCode(row.beltId, belts) || "Not assigned")}</td><td>${row.operationType === "departure" ? dateLabel(row.estimatedDeparture) : dateLabel(row.estimatedArrival)}</td><td>${pill(row.status)}</td><td>${actions(row.id, true)}</td></tr>`;
+    return `<tr data-search="${esc(`${flightNumber(row.flightId, flights)} ${row.operationType} ${row.status} ${operationAirlineStatus(row, flights)}`.toLowerCase())}"><td><strong>${esc(flightNumber(row.flightId, flights))}</strong><span class="table-secondary">${esc(row.flightId)}</span></td><td>${pill(row.operationType)}</td><td>${pill(operationAirlineStatus(row, flights))}</td><td>${esc(resourceCode(row.gateId, gates) || "Not assigned")}</td><td>${esc(counterLabels)}</td><td>${esc(resourceCode(row.beltId, belts) || "Not assigned")}</td><td>${row.operationType === "departure" ? dateLabel(row.estimatedDeparture) : dateLabel(row.estimatedArrival)}</td><td>${pill(row.status)}</td><td>${pill(row.showOnFids === false ? "hidden on FIDS" : "shown on FIDS")}</td><td>${actions(row.id, true)}</td></tr>`;
   }).join("");
-  return tableShell(rows, "No flight operations", body, ["Flight", "Operation", "Airline status", "Gate", "Check-in counters", "Baggage belt", "Estimated time", "Local status"]);
+  return tableShell(rows, "No flight operations", body, ["Flight", "Operation", "Airline status", "Gate", "Check-in counters", "Baggage belt", "Estimated time", "Local status", "FIDS"]);
 }
 function staffTable(rows) {
   const body = rows.map(row => `<tr data-search="${esc(`${row.displayName} ${row.staffId}`.toLowerCase())}"><td><strong>${esc(row.staffId || row.id)}</strong></td><td>${esc(row.displayName)}</td><td>${pill(row.active === false ? "inactive" : "active")}</td><td>${row.pinVerifier ? pill("PIN configured") : pill("PIN missing")}</td><td>${actions(row.id)}</td></tr>`).join("");
@@ -833,7 +912,8 @@ function formFields(page, record = {}) {
       { name: "gateId", label: "Assigned gate", type: "select", options: [{ value: "", label: "Not assigned" }, ...(c.gates || []).filter(g => g.active !== false).map(g => ({ value: g.gateId || g.id, label: `${terms.find(t => (t.terminalId || t.id) === g.terminalId)?.code || "Terminal"} · ${g.code}` }))] },
       { name: "counterIds", label: "Assigned check-in counters", type: "multi", options: (c.counters || []).filter(x => x.active !== false).map(x => ({ value: x.counterId || x.id, label: `${terms.find(t => (t.terminalId || t.id) === x.terminalId)?.code || "Terminal"} · ${x.code}` })) },
       { name: "beltId", label: "Baggage belt", type: "select", options: [{ value: "", label: "Not assigned" }, ...(c.baggageBelts || []).filter(b => b.active !== false).map(b => ({ value: b.beltId || b.id, label: `${terms.find(t => (t.terminalId || t.id) === b.terminalId)?.code || "Terminal"} · ${b.code}` }))] },
-      { name: "status", label: "Local operation status", type: "select", options: ["scheduled", "check-in-open", "check-in-closed", "boarding", "final-call", "gate-closed", "gate-change", "departed", "arrived", "delayed", "completed"].map(x => ({ value: x, label: x })) }
+      { name: "status", label: "Local operation status", type: "select", options: ["scheduled", "check-in-open", "check-in-closed", "boarding", "final-call", "gate-closed", "gate-change", "departed", "arrived", "delayed", "cancelled", "completed"].map(x => ({ value: x, label: x })) },
+      { name: "showOnFids", label: "Show this operation on FIDS", type: "checkbox", default: true, hint: "Jika dimatikan, operasi ini tidak dipaparkan pada Main, Departure atau Arrival FIDS." }
     ];
     if (op === "departure") fields.push({ name: "estimatedDeparture", label: "Estimated departure", type: "datetime-local" });
     if (op === "arrival") fields.push({ name: "estimatedArrival", label: "Estimated arrival", type: "datetime-local" });
@@ -985,7 +1065,7 @@ function openEditor(page, record = null) {
     if (activeButton) activeButton.textContent = "Saving…";
     try {
       const recordData = await buildRecord(page, form, values);
-      const id = record?.id || recordData.airportId || recordData.aircraftId || recordData.seatMapId || recordData.flightId || recordData.packageId || recordData.terminalId || recordData.gateId || recordData.counterId || recordData.beltId || recordData.operationId || recordData.staffId;
+      const id = documentIdForPage(page, recordData, record);
       if (!record) {
         const duplicate = await getRecord(module.collection, id);
         if (duplicate) throw new Error("Rekod dengan ID/kod ini sudah wujud. Gunakan kod unik untuk mencipta rekod tambahan.");
@@ -1001,7 +1081,7 @@ function openEditor(page, record = null) {
         const sameCode = currentAirports.some(row => row.id !== (record?.id || recordData.airportId) && String(row.code).toUpperCase() === String(recordData.code).toUpperCase());
         if (sameCode) throw new Error("Airport code ini sudah digunakan.");
       }
-      await saveRecord(module.collection, id, recordData);
+      await saveRecord(module.collection, id, recordData, record?.id || "");
       if (createAnother) {
         form.reset();
         submitButtons.forEach(button => { button.disabled = false; });

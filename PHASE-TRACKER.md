@@ -1,6 +1,6 @@
 # PHASE TRACKER — Blyns Airlines
 
-**Build:** Admin v0.4.3 · 17 Disember 2026
+**Build:** Admin v0.4.3.3 · 17 Disember 2026
 
 ## Phase 1 — Foundation
 
@@ -17,6 +17,9 @@
 - [x] Multi-airport / multi-terminal / multi-gate / multi-counter / multi-belt support.
 - [x] Gate/Counter/Belt IDs scoped by Airport + Terminal + resource code.
 - [x] Airport Admin reads Airline-owned `flights.status` live via `flightId`.
+- [x] Correct document primary keys for seatMaps and flights; retain fallback/repair for legacy records.
+- [x] Aircraft ↔ Seat Map reciprocal link save/migration.
+- [x] Airport local `cancelled` status and per-operation FIDS show/hide control.
 - [x] Airport local status remains in `flightOperations.status`.
 - [ ] Live Firebase CRUD verification by user.
 - [ ] End-to-end verification of aircraft, seat map, flights and linked airport operations.
@@ -53,4 +56,4 @@
 
 ## Current delivery status
 
-Code package v0.4.3 created and statically checked. Live Firebase and deployment tests remain pending. Scope in this revision: Airline Admin, Airport Admin, and the explicitly requested limited Pre-Phase FIDS only.
+Code package v0.4.3.3 created and checked with syntax, static checks and a Firestore mock-flow. Live Firebase and deployment tests remain pending. Scope in this revision is limited to the requested Aircraft/Seat Map/Flight linkage and Airport/FIDS status visibility fixes.

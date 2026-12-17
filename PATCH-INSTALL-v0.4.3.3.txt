@@ -1,0 +1,21 @@
+BLYNS AIRLINES — TARGETED FIX v0.4.3.3
+
+Patch ini hanya menyentuh dua sistem yang diminta:
+1) Airline/Admin data-link: Aircraft ↔ Seat Map ↔ Flight.
+2) Airport local cancellation + FIDS show/hide.
+
+CARA PASANG
+1. Tutup/refresh portal yang sedang dibuka.
+2. Ekstrak ZIP ini ke root repository blynsairlines.
+3. Benarkan fail assets/js/admin-app.js dan assets/js/fids.js digantikan.
+4. Jangan gantikan firestore.rules atau firebase-config.js; kedua-duanya tidak berubah.
+5. Commit dan push ke origin.
+6. Selepas Cloudflare Pages deployment Success, uji dua sistem mengikut senarai dalam REVISION-v0.4.3.3.md.
+
+FIRESTORE
+- Tiada collection baharu.
+- Tiada perubahan Firestore Rules.
+- Satu medan boolean tambahan pada dokumen sedia ada flightOperations: showOnFids.
+- showOnFids tiada / true = tunjuk di FIDS; false = sembunyikan.
+
+Nota: Gunakan data simulasi seperti skop komuniti kecil projek ini. Live Firebase belum diuji dari persekitaran pembinaan.

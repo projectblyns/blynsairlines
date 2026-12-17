@@ -63,7 +63,12 @@ function timeHtml(estimated, scheduled, kind) {
 function findById(rows, id, fields = []) {
   return (rows || []).find(row => row.id === id || fields.some(field => row[field] === id));
 }
-function getFlight(operation) { return findById(data.flights, operation.flightId, ["flightId"]); }
+function getFlight(operation) {
+  const reference = String(operation?.flightId || "");
+  return findById(data.flights, reference, ["flightId"])
+    || data.flights.find(flight => String(flight.aircraftId || "") === reference)
+    || null; // aircraftId fallback repairs visibility of legacy operations created before the flightId document-key fix.
+}
 function getAirport(id) { return findById(data.airports, id, ["airportId"]); }
 function getResource(rows, id, fields) { return id ? findById(rows, id, fields) : null; }
 function resourceLabel(rows, id, fields) { return getResource(rows, id, fields)?.code || id || "—"; }
@@ -157,7 +162,7 @@ function effectiveStatus(operation, flight) {
   const airlineStatus = normalize(flight?.status || "scheduled");
   const localStatus = normalize(operation.status || "scheduled");
   const recentGateChange = eventsFor(operation, flight).some(event => event.type === "gate-change");
-  if (airlineStatus === "cancelled") return "cancelled";
+  if (airlineStatus === "cancelled" || localStatus === "cancelled") return "cancelled";
   if (airlineStatus === "delayed" || localStatus === "delayed") return "delayed";
   if (recentGateChange || localStatus === "gate-change") return "gate-change";
   if (localStatus !== "scheduled") return localStatus;
@@ -341,7 +346,7 @@ function render() {
     renderTicker([]);
     return;
   }
-  const airportOps = data.flightOperations.filter(operation => operation.airportId === selectedAirportId);
+  const airportOps = data.flightOperations.filter(operation => operation.airportId === selectedAirportId && operation.showOnFids !== false);
   $("#airport-heading").textContent = `${airportCode(airport)} · ${airport.name || "Blyns Airport"}${airport.location ? ` · ${airport.location}` : ""}`;
   if (view === "departures") {
     container.innerHTML = boardHtml(airportOps, "departure");
