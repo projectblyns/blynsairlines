@@ -27,8 +27,17 @@ let baseline = readLocalJson(BASELINE_KEY, {});
 if (!baseline.__lastSeen || Date.now() - Number(baseline.__lastSeen) > ALERT_WINDOW_MS) baseline = {};
 let highlightEvents = readLocalJson(EVENTS_KEY, []).filter(event => Date.now() - Number(event.at || 0) <= ALERT_WINDOW_MS);
 
-function normalize(value) { return String(value || "scheduled").toLowerCase().replace(/_/g, "-").replace(/\s+/g, "-"); }
-function label(value) { return String(value || "scheduled").replace(/-/g, " ").replace(/\b\w/g, letter => letter.toUpperCase()); }
+function normalize(value) {
+  const normalized = String(value ?? "").trim().toLowerCase().replace(/_/g, "-").replace(/\s+/g, "-");
+  if (["cancel", "canceled", "cancellation"].includes(normalized)) return "cancelled";
+  if (["gatechanged", "gate-changed", "gatechange"].includes(normalized)) return "gate-change";
+  return normalized || "unknown";
+}
+function label(value) { return String(value || "unknown").replace(/-/g, " ").replace(/\b\w/g, letter => letter.toUpperCase()); }
+function isFidsVisible(operation) {
+  const value = operation?.showOnFids;
+  return value !== false && value !== 0 && String(value).toLowerCase() !== "false";
+}
 function toDate(value) {
   if (!value) return null;
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
@@ -61,20 +70,68 @@ function timeHtml(estimated, scheduled, kind) {
   return `<div class="time-cell"><strong>${esc(formatClock(main))}</strong><small>${esc(sub.split(" · ")[0])} · ${kind}${hasEstimateDifference ? ` <span class="scheduled-note">SCHED ${esc(formatClock(scheduled))}</span>` : ""}</small></div>`;
 }
 function findById(rows, id, fields = []) {
-  return (rows || []).find(row => row.id === id || fields.some(field => row[field] === id));
+  if (id === undefined || id === null || id === "") return null;
+  const key = String(id);
+  return (rows || []).find(row => String(row.id ?? "") === key || fields.some(field => String(row[field] ?? "") === key)) || null;
 }
-function getFlight(operation) { return findById(data.flights, operation.flightId, ["flightId"]); }
+function getFlight(operation) {
+  const reference = String(operation?.flightId || "").trim();
+  if (!reference) return null;
+
+  // Normal relationship: flightOperations.flightId -> flights document ID / flightId.
+  const exact = findById(data.flights, reference, ["flightId"]);
+  if (exact) return exact;
+
+  // Legacy recovery: earlier records may have stored aircraftId in flightId.
+  // Resolve only when airport + operation time identify one unambiguous flight.
+  const legacyCandidates = data.flights.filter(flight => String(flight.aircraftId || "") === reference);
+  if (!legacyCandidates.length) return null;
+
+  const airportId = String(operation.airportId || "");
+  const airportCandidates = legacyCandidates.filter(flight => {
+    if (operation.operationType === "departure") return String(flight.originAirportId || "") === airportId;
+    if (operation.operationType === "arrival") return String(flight.destinationAirportId || "") === airportId;
+    return true;
+  });
+  const scopedCandidates = airportId ? airportCandidates : legacyCandidates;
+  if (!scopedCandidates.length) return null;
+  if (scopedCandidates.length === 1) return scopedCandidates[0];
+
+  const estimatedValue = operation.operationType === "departure" ? operation.estimatedDeparture : operation.estimatedArrival;
+  const estimatedDate = toDate(estimatedValue);
+  if (estimatedDate) {
+    const timedCandidates = scopedCandidates.filter(flight => {
+      const scheduledValue = operation.operationType === "departure" ? flight.scheduledDeparture : flight.scheduledArrival;
+      const scheduledDate = toDate(scheduledValue);
+      return scheduledDate && Math.abs(scheduledDate.getTime() - estimatedDate.getTime()) <= 36 * 60 * 60 * 1000;
+    });
+    if (timedCandidates.length === 1) return timedCandidates[0];
+  }
+
+  const explicitNumber = String(operation.flightNumber || operation.flightNo || "").trim().toUpperCase();
+  if (explicitNumber) {
+    const numberCandidates = scopedCandidates.filter(flight => String(flight.flightNumber || "").trim().toUpperCase() === explicitNumber);
+    if (numberCandidates.length === 1) return numberCandidates[0];
+  }
+  return null;
+}
 function getAirport(id) { return findById(data.airports, id, ["airportId"]); }
 function getResource(rows, id, fields) { return id ? findById(rows, id, fields) : null; }
 function resourceLabel(rows, id, fields) { return getResource(rows, id, fields)?.code || id || "—"; }
 function airportIdOf(airport) { return airport?.airportId || airport?.id || ""; }
 function airportCode(airport) { return airport?.code || airportIdOf(airport) || "—"; }
-function flightNumber(operation, flight) { return flight?.flightNumber || operation.flightId || "—"; }
+function flightNumber(operation, flight) { return flight?.flightNumber || operation?.flightNumber || operation?.flightNo || operation?.flightId || "—"; }
 function eventIsRecent(event) { return Boolean(event?.at && Date.now() - Number(event.at) <= ALERT_WINDOW_MS); }
 function eventsFor(operation, flight) {
+  const linkedFlight = flight || getFlight(operation);
+  const flightKeys = new Set([
+    operation?.flightId,
+    linkedFlight?.id,
+    linkedFlight?.flightId
+  ].filter(Boolean).map(String));
   return highlightEvents.filter(event => eventIsRecent(event) && (
-    (event.operationId && event.operationId === operation.id) ||
-    (event.flightId && event.flightId === operation.flightId && !event.operationId)
+    (event.operationId && String(event.operationId) === String(operation.id || operation.operationId || "")) ||
+    (event.flightId && flightKeys.has(String(event.flightId)) && !event.operationId)
   ));
 }
 function addHighlight(event) {
@@ -128,6 +185,11 @@ function compareSnapshots(name, rows) {
         const status = normalize(row.status);
         addHighlight({ type: status === "gate-change" ? "gate-change" : "local-status", operationId: row.id, flightId: row.flightId, airportId: row.airportId, message: `${number} local status changed to ${label(status).toUpperCase()}` });
       }
+      // Hidden operations stay hidden and do not publish an update on the public board.
+      // When an operation is shown again, notify passengers that it has returned to FIDS.
+      if (!isFidsVisible(old) && isFidsVisible(row)) {
+        addHighlight({ type: "fids-visible", operationId: row.id, flightId: row.flightId, airportId: row.airportId, message: `${number} information restored to FIDS` });
+      }
       const oldEstimate = row.operationType === "departure" ? old.estimatedDeparture : old.estimatedArrival;
       const newEstimate = row.operationType === "departure" ? row.estimatedDeparture : row.estimatedArrival;
       if (String(oldEstimate || "") !== String(newEstimate || "")) {
@@ -154,10 +216,13 @@ function eventMessage(event) {
   return event.message;
 }
 function effectiveStatus(operation, flight) {
-  const airlineStatus = normalize(flight?.status || "scheduled");
+  const airlineStatus = flight ? normalize(flight.status || "unknown") : "unknown";
   const localStatus = normalize(operation.status || "scheduled");
   const recentGateChange = eventsFor(operation, flight).some(event => event.type === "gate-change");
-  if (airlineStatus === "cancelled") return "cancelled";
+
+  // Airline cancellation is authoritative; Airport can also locally cancel an operation.
+  // Cancellation must not be hidden by a simultaneous Airline Delayed status.
+  if (airlineStatus === "cancelled" || localStatus === "cancelled") return "cancelled";
   if (airlineStatus === "delayed" || localStatus === "delayed") return "delayed";
   if (recentGateChange || localStatus === "gate-change") return "gate-change";
   if (localStatus !== "scheduled") return localStatus;
@@ -174,6 +239,7 @@ function alertFor(operation, flight, status) {
   if (events.length) return { type: "update", message: eventMessage(events[events.length - 1]) };
   if (status === "boarding") return { type: "boarding", message: `${flightNumber(operation, flight)} BOARDING` };
   if (status === "scheduled") return { type: "scheduled", message: `${flightNumber(operation, flight)} SCHEDULED` };
+  if (status === "unknown") return { type: "unknown", message: `${flightNumber(operation, flight)} FLIGHT STATUS UNAVAILABLE` };
   return { type: status, message: `${flightNumber(operation, flight)} ${label(status).toUpperCase()}` };
 }
 function routeAirportCode(id) { return airportCode(getAirport(id)); }
@@ -186,7 +252,7 @@ function details(operation, flight) {
   const counters = (operation.counterIds || []).map(id => getResource(data.counters, id, ["counterId"])?.code).filter(Boolean);
   const scheduled = isDeparture ? flight?.scheduledDeparture : flight?.scheduledArrival;
   const estimated = isDeparture ? (operation.estimatedDeparture || scheduled) : (operation.estimatedArrival || scheduled);
-  const airlineStatus = normalize(flight?.status || "scheduled");
+  const airlineStatus = flight ? normalize(flight.status || "unknown") : "unknown";
   const localStatus = normalize(operation.status || "scheduled");
   const status = effectiveStatus(operation, flight);
   const alert = alertFor(operation, flight, status);
@@ -232,7 +298,7 @@ function rowHtml(operation, flight) {
   </tr>`;
 }
 function sortOperations(operations, type) {
-  return [...operations].filter(operation => operation.operationType === type).sort((a, b) => {
+  return [...operations].filter(operation => isFidsVisible(operation) && operation.operationType === type).sort((a, b) => {
     const fa = getFlight(a), fb = getFlight(b);
     const dateA = type === "departure" ? (a.estimatedDeparture || fa?.scheduledDeparture) : (a.estimatedArrival || fa?.scheduledArrival);
     const dateB = type === "departure" ? (b.estimatedDeparture || fb?.scheduledDeparture) : (b.estimatedArrival || fb?.scheduledArrival);
@@ -353,13 +419,22 @@ function renderTicker(operations) {
     const message = `${routePart} · ${statusText}${extra}`;
     if (!messages.includes(message)) messages.push(message);
   }
-  for (const event of highlightEvents.filter(eventIsRecent)) {
-    if (event.airportId && event.airportId !== selectedAirportId) continue;
-    if (!event.airportId && event.flightId) {
-      const flight = data.flights.find(row => (row.flightId || row.id) === event.flightId);
-      if (flight && flight.originAirportId !== selectedAirportId && flight.destinationAirportId !== selectedAirportId) continue;
+  const visibleOperationIds = new Set(operations.map(operation => String(operation.id || operation.operationId || "")));
+  const visibleFlightIds = new Set();
+  for (const operation of operations) {
+    visibleFlightIds.add(String(operation.flightId || ""));
+    const linked = getFlight(operation);
+    if (linked) {
+      visibleFlightIds.add(String(linked.id || ""));
+      visibleFlightIds.add(String(linked.flightId || ""));
     }
-    const flight = data.flights.find(row => (row.flightId || row.id) === event.flightId);
+  }
+  for (const event of highlightEvents.filter(eventIsRecent)) {
+    if (event.airportId && String(event.airportId) !== String(selectedAirportId)) continue;
+    // Operation-level messages are shown only while that operation is enabled on FIDS.
+    if (event.operationId && !visibleOperationIds.has(String(event.operationId))) continue;
+    // Flight-level messages are shown only if at least one visible operation for this airport exists.
+    if (!event.operationId && event.flightId && !visibleFlightIds.has(String(event.flightId))) continue;
     const message = `IMPORTANT UPDATE · ${eventMessage(event)}`;
     if (!messages.includes(message)) messages.push(message);
   }
@@ -431,7 +506,7 @@ function render() {
     renderTicker([]);
     return;
   }
-  const airportOps = data.flightOperations.filter(operation => operation.airportId === selectedAirportId);
+  const airportOps = data.flightOperations.filter(operation => String(operation.airportId || "") === String(selectedAirportId) && isFidsVisible(operation));
   $("#airport-heading").innerHTML = `<span class="airport-name">${esc(airport.name || "Blyns Airport")}</span><span class="airport-code">${esc(airportCode(airport))}</span>`;
   if (view === "departures") {
     container.innerHTML = boardHtml(airportOps, "departure");

@@ -1,0 +1,20 @@
+BLYNS AIRLINES FIDS v0.4.3.4 — INSTALL
+
+DESIGN NOT CHANGED.
+
+Replace only this file in your existing repository:
+  assets/js/fids.js
+
+Do not replace or redesign these files; they are identical to the version you uploaded:
+  fids.html
+  fids-departures.html
+  fids-arrivals.html
+  assets/css/fids.css
+
+Then commit and push to origin. After Cloudflare Pages deployment succeeds, test:
+1. Airport Admin: set one operation's Local Operation Status to cancelled. FIDS should show CANCELLED.
+2. Airport Admin: turn off "Show this operation on FIDS". The operation must disappear from all FIDS pages and ticker.
+3. Turn it on again. The operation must return and receive an update highlight.
+4. Change Airline status to delayed/cancelled/boarding and check FIDS updates.
+
+No Firestore Rules or Firebase config changes are included or required by this FIDS-only patch.
