@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050b14">
+  <title>Departures · Blyns Airlines</title>
+  <link rel="stylesheet" href="assets/css/fids.css">
+</head>
+<body data-view="departures">
+  <div class="fids-shell">
+    <header class="fids-header">
+      <a class="brand-lockup" href="fids.html" aria-label="Blyns Airlines Main FIDS">
+        <span class="brand-mark">B</span>
+        <span class="brand-copy"><strong>BLYNS AIRLINES</strong><small>FLIGHT INFORMATION DISPLAY</small></span>
+      </a>
+      <div class="header-tools">
+        <label class="airport-picker"><span>CHANGE AIRPORT</span><select id="airport-select" aria-label="Choose airport"><option value="">Loading airports…</option></select></label>
+        <button class="refresh-button" id="refresh-button" type="button" title="Refresh flight information"><span aria-hidden="true">↻</span><span>Refresh</span></button>
+        <nav class="view-links" aria-label="FIDS displays"><a href="fids.html">Main</a><a class="active" href="fids-departures.html">Departures</a><a href="fids-arrivals.html">Arrivals</a></nav>
+        <div class="header-meta"><span class="live-indicator"><i></i> LIVE</span><time id="clock">--:--:--</time></div>
+      </div>
+    </header>
+    <div class="ticker" aria-label="Flight updates"><div class="ticker-label">FLIGHT UPDATES</div><div class="ticker-window"><div class="ticker-track" id="ticker-track"><span>Connecting to flight information…</span></div></div></div>
+    <main class="fids-main">
+      <div class="fids-heading"><div><div class="eyebrow">AIRPORT DEPARTURES</div><h1 id="page-title" class="single-title">Departures</h1><div id="airport-heading" class="airport-heading">Select an airport</div></div><div class="display-meta"><span class="pulse-dot"></span><span id="last-updated">CONNECTING</span></div></div>
+      <div id="connection-alert" class="connection-alert hidden" role="status"></div>
+      <div id="airport-boards" class="airport-boards single-view"><div class="loading-card">Loading departure information…</div></div>
+    </main>
+    <footer class="fids-footer"><span>BLYNS AIRLINES · DEPARTURE DISPLAY</span><span>Times shown in local simulation time</span></footer>
+  </div>
+  <script type="module" src="assets/js/fids.js"></script>
+</body>
+</html>

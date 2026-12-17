@@ -1,7 +1,139 @@
-:root{color-scheme:dark;--bg:#07111f;--panel:#0d1a2c;--panel2:#102139;--line:#203550;--text:#e8f0fb;--muted:#8295ad;--dim:#5f738d;--cyan:#77d9df;--amber:#ffcb72;--green:#91d8b3;--red:#ff858b;--violet:#b8a6ff;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
-*{box-sizing:border-box}html{min-height:100%;background:var(--bg)}body{margin:0;min-height:100vh;color:var(--text);font-family:var(--sans);background:radial-gradient(ellipse at 50% -20%,#18304b 0,transparent 48%),linear-gradient(145deg,#07111f,#091626 55%,#07111f)}
-.fids-shell{max-width:1680px;margin:0 auto;padding:0 26px}.fids-header{height:78px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #20334a}.brand-lockup{display:flex;align-items:center;gap:12px}.brand-mark{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(145deg,#244666,#13243a);border:1px solid #41617f;color:#b9e5ec;font:800 20px var(--sans);box-shadow:0 6px 20px #0004}.brand-lockup strong{display:block;font-weight:800;letter-spacing:2.2px;font-size:14px}.brand-lockup span{display:block;margin-top:4px;color:var(--muted);font:10px var(--mono);letter-spacing:1.5px}.header-meta{display:flex;align-items:center;gap:20px;color:#b4c4d7;font:12px var(--mono)}.live-indicator{display:flex;align-items:center;gap:8px;color:var(--green);font-size:10px;letter-spacing:1px}.live-indicator i,.pulse-dot{width:7px;height:7px;display:inline-block;border-radius:50%;background:#76d8ab;box-shadow:0 0 0 4px #76d8ab22;animation:pulse 2s infinite}.ticker{height:43px;display:flex;align-items:center;background:#12243a;border:1px solid #28445f;border-top:0;border-radius:0 0 12px 12px;overflow:hidden}.ticker-label{align-self:stretch;display:flex;align-items:center;padding:0 15px;background:#c28d42;color:#171e2b;font:800 9px var(--mono);letter-spacing:1.4px;white-space:nowrap}.ticker-window{min-width:0;overflow:hidden;flex:1}.ticker-track{display:flex;align-items:center;gap:64px;width:max-content;white-space:nowrap;animation:marquee 38s linear infinite;padding-left:26px;color:#dce6f4;font:11px var(--mono);letter-spacing:.3px}.ticker-item b{color:var(--amber);font-weight:500}.ticker-item.cancelled b{color:var(--red)}.ticker-item.delayed b{color:var(--amber)}.ticker-item.gate-change b{color:var(--cyan)}.fids-main{padding:29px 0 50px}.fids-title-row{display:flex;align-items:flex-end;justify-content:space-between;gap:15px;margin-bottom:22px}.eyebrow{font:9px var(--mono);letter-spacing:2px;color:var(--cyan)}h1{font-size:clamp(25px,3vw,38px);letter-spacing:-1.5px;margin:6px 0 4px;font-weight:800}h1 span{color:var(--cyan);font-weight:500}#scope-label{margin:0;color:var(--muted);font-size:11px}.refresh-meta{display:flex;align-items:center;gap:9px;color:#9badc1;font:10px var(--mono);padding-bottom:4px}.connection-alert{margin:0 0 16px;padding:12px 14px;border:1px solid #7a434a;background:#321f2c;color:#ffb4b6;border-radius:9px;font-size:11px}.hidden{display:none!important}.airport-boards{display:grid;gap:24px}.airport-section{border:1px solid #223852;background:linear-gradient(160deg,#0d1a2b,#0a1726);border-radius:16px;overflow:hidden;box-shadow:0 14px 35px #0002}.airport-head{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:17px 20px;background:linear-gradient(90deg,#132840,#0e1c2e);border-bottom:1px solid #29425c}.airport-id{display:flex;align-items:center;gap:13px}.airport-code{min-width:62px;height:42px;border:1px solid #416482;background:#102c43;border-radius:10px;display:grid;place-items:center;color:#bfe8ed;font:500 17px var(--mono)}.airport-name{font-size:14px;font-weight:800}.airport-location{font-size:10px;color:var(--muted);margin-top:4px}.airport-totals{display:flex;gap:8px;flex-wrap:wrap}.total-chip{padding:7px 10px;border-radius:8px;background:#172a40;border:1px solid #28435c;color:#9cb1c8;font:9px var(--mono);letter-spacing:.5px}.boards-grid{display:grid;grid-template-columns:1fr 1fr;gap:0}.board{min-width:0}.board+.board{border-left:1px solid #223852}.board-head{display:flex;justify-content:space-between;align-items:center;padding:13px 16px;border-bottom:1px solid #20344a;background:#0c1929}.board-title{font:800 11px var(--mono);letter-spacing:1.5px}.board-title.departure{color:#9fd7eb}.board-title.arrival{color:#b6a7f9}.board-count{color:var(--dim);font:9px var(--mono)}.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:680px}th{padding:10px 12px;background:#0b1726;color:#647c98;text-align:left;font:9px var(--mono);letter-spacing:.9px;white-space:nowrap}td{padding:12px;border-top:1px solid #1b3047;color:#b7c6d8;font-size:10px;vertical-align:middle;white-space:nowrap}.flight-cell strong{display:block;color:#f0f5fc;font:600 14px var(--mono)}.flight-cell span,.time-sub,.route-sub{display:block;color:#7188a3;font:9px var(--mono);margin-top:4px}.route-cell{font:10px var(--mono);color:#dbe6f4}.time-main{color:#e7f0fb;font:500 12px var(--mono)}.facility-main{color:#c4d5e7;font:11px var(--mono)}.facility-sub{display:block;color:#687e98;font:9px var(--mono);margin-top:4px}.status-pill{display:inline-flex;align-items:center;padding:5px 8px;border-radius:6px;background:#20344a;color:#b9cadb;font:9px var(--mono);text-transform:uppercase;letter-spacing:.3px}.status-pill.scheduled{background:#183347;color:#9fd9e9}.status-pill.cancelled{background:#48252f;color:#ff9ca1}.status-pill.delayed{background:#493720;color:#ffd18c}.status-pill.boarding,.status-pill.check-in-open,.status-pill.final-call{background:#20365b;color:#a9c9ff}.status-pill.arrived,.status-pill.departed,.status-pill.completed{background:#1c3d36;color:#a6e6c2}.status-pill.gate-change{background:#17414a;color:#8fe7e9}.status-details{display:block;margin-top:5px;color:#738aa4;font:8px var(--mono);letter-spacing:.15px}.update-flag{display:inline-block;margin-top:6px;color:#ffce80;font:8px var(--mono);letter-spacing:.8px}.update-detail{display:block;margin-top:3px;color:#d3b77c;font:8px var(--mono);white-space:normal;max-width:240px;line-height:1.4}.alert-row{background:linear-gradient(90deg,#332b1e66,transparent 80%)}.alert-row.cancelled{background:linear-gradient(90deg,#48232c88,transparent 85%)}.empty-board{padding:26px 18px;color:#617891;font:10px var(--mono);text-align:center}.loading-card{padding:40px;text-align:center;background:#0d1a2c;border:1px solid var(--line);border-radius:15px;color:var(--muted);font-size:12px}.fids-footer{border-top:1px solid #1d3045;padding:16px 0 22px;display:flex;justify-content:space-between;gap:15px;color:#526983;font:9px var(--mono);letter-spacing:.5px}
-@keyframes marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
-@media(max-width:1050px){.boards-grid{grid-template-columns:1fr}.board+.board{border-left:0;border-top:1px solid #223852}.fids-shell{padding:0 16px}}
-@media(max-width:620px){.fids-shell{padding:0 10px}.fids-header{height:68px}.brand-mark{width:34px;height:34px}.brand-lockup strong{font-size:11px}.brand-lockup span{font-size:8px}.header-meta{gap:10px;font-size:10px}.live-indicator{font-size:8px}.ticker{height:39px}.ticker-label{padding:0 10px;font-size:8px}.ticker-track{font-size:9px;gap:40px}.fids-main{padding-top:22px}.fids-title-row{align-items:flex-start;flex-direction:column}.refresh-meta{padding:0}.airport-head{padding:13px;align-items:flex-start;flex-direction:column}.airport-code{min-width:54px;height:38px;font-size:14px}.airport-name{font-size:12px}.airport-location{font-size:9px}.total-chip{font-size:8px;padding:6px 8px}.fids-footer{flex-direction:column;font-size:8px}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
+:root{
+  color-scheme:dark;
+  --bg:#050b14;--panel:#0a1422;--panel-2:#0e1b2c;--panel-3:#12243a;
+  --line:#1b3149;--line-soft:#14263a;--text:#f3f7fc;--muted:#a1b3c8;--dim:#70849d;
+  --cyan:#86d9e8;--blue:#9ec7f7;--violet:#c0b5ff;--amber:#ffd17b;--green:#9ce2bc;--red:#ff969d;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:var(--sans)}
+body{min-height:100vh;background:linear-gradient(145deg,#050b14 0%,#081321 48%,#050b14 100%)}
+button,select{font:inherit}
+.fids-shell{width:100%;max-width:2200px;min-height:100vh;margin:0 auto;padding:0 28px;display:flex;flex-direction:column}
+.fids-header{min-height:82px;display:flex;align-items:center;justify-content:space-between;gap:24px;border-bottom:1px solid var(--line);flex-shrink:0}
+.brand-lockup{display:flex;align-items:center;gap:13px;text-decoration:none;color:inherit;flex-shrink:0}
+.brand-mark{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:linear-gradient(145deg,#1d3b59,#102237);border:1px solid #385b7a;color:#d5f2f5;font-size:22px;font-weight:900;box-shadow:0 5px 18px #0005}
+.brand-copy strong{display:block;font-size:15px;font-weight:850;letter-spacing:2.4px;line-height:1.1}
+.brand-copy small{display:block;margin-top:5px;color:#8fa5bd;font:10px var(--mono);letter-spacing:1.5px}
+.header-tools{display:flex;align-items:center;justify-content:flex-end;gap:13px;min-width:0}
+.airport-picker{height:43px;display:flex;align-items:center;gap:9px;padding:0 11px;border:1px solid #2b435e;border-radius:8px;background:#0c1a2a;white-space:nowrap}
+.airport-picker>span{font:800 10px var(--mono);letter-spacing:1px;color:#9bb0c8}
+.airport-picker select{max-width:270px;min-width:145px;height:35px;border:0;outline:0;background:transparent;color:#f2f6fc;font-weight:750;font-size:14px;cursor:pointer}
+.airport-picker select option{background:#0b1726;color:#f2f6fc}
+.refresh-button{height:42px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 13px;border:1px solid #2b435e;border-radius:8px;background:#0e1d2e;color:#dce8f5;font-size:12px;font-weight:700;cursor:pointer;transition:background .18s,border-color .18s}
+.refresh-button:hover{background:#172b41;border-color:#52718f}
+.refresh-button span:first-child{font-size:19px;line-height:1}.refresh-button .refreshing{animation:spin .8s linear infinite}
+.refresh-button:active span:first-child{transform:rotate(90deg)}
+.view-links{display:flex;align-items:center;gap:4px;padding:4px;border:1px solid #1c3047;border-radius:9px;background:#081321}
+.view-links a{padding:7px 10px;color:#8fa3bb;text-decoration:none;border-radius:6px;font:700 10px var(--mono);letter-spacing:.4px;white-space:nowrap}
+.view-links a:hover{color:#fff;background:#13253a}
+.view-links a.active{color:#e7f8fb;background:#1c384d}
+.header-meta{display:flex;align-items:center;gap:13px;color:#d1ddeb;font:12px var(--mono);white-space:nowrap}
+.live-indicator{display:flex;align-items:center;gap:8px;color:var(--green);font-size:10px;font-weight:800;letter-spacing:1px}
+.live-indicator i,.pulse-dot{width:8px;height:8px;display:inline-block;border-radius:50%;background:#75d6a7;box-shadow:0 0 0 4px #75d6a71c;animation:pulse 2s infinite}
+.ticker{height:46px;display:flex;align-items:center;flex-shrink:0;background:#0d1b2b;border:1px solid #233b55;border-top:0;border-radius:0 0 9px 9px;overflow:hidden}
+.ticker-label{align-self:stretch;display:flex;align-items:center;padding:0 17px;background:#b98538;color:#101722;font:900 10px var(--mono);letter-spacing:1px;white-space:nowrap}
+.ticker-window{min-width:0;overflow:hidden;flex:1}
+.ticker-track{display:flex;align-items:center;gap:72px;width:max-content;white-space:nowrap;animation:marquee 44s linear infinite;padding-left:28px;color:#ecf3fb;font:13px var(--mono);letter-spacing:.2px}
+.ticker-track:hover{animation-play-state:paused}
+.ticker-item{display:inline-flex;align-items:center;gap:7px}
+.ticker-item b{color:#b9dce8;font-weight:900}
+.ticker-item.cancelled b{color:var(--red)}.ticker-item.delayed b,.ticker-item.gate-change b{color:var(--amber)}.ticker-item.boarding b{color:var(--green)}
+.fids-main{display:flex;flex:1;min-height:0;flex-direction:column;padding:20px 0 12px}
+.fids-heading{min-height:74px;display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:15px;flex-shrink:0}
+.eyebrow{font:900 10px var(--mono);letter-spacing:2px;color:var(--cyan)}
+h1{margin:5px 0 3px;font-size:clamp(29px,2.8vw,44px);line-height:1.02;letter-spacing:-1.5px;font-weight:850}
+h1 span{color:var(--cyan);font-weight:500}
+h1.single-title{font-size:clamp(34px,3.4vw,52px)}
+.airport-heading{margin-top:5px;color:#afc2d7;font-size:14px;font-weight:650;letter-spacing:.15px}
+.display-meta{display:flex;align-items:center;gap:10px;color:#a8bad0;font:10px var(--mono);letter-spacing:.65px;white-space:nowrap}
+.connection-alert{flex-shrink:0;margin:0 0 12px;padding:12px 15px;border:1px solid #80505b;background:#281b27;color:#ffb9bf;border-radius:8px;font-size:13px}
+.hidden{display:none!important}
+.airport-boards{display:grid;min-height:0;flex:1;gap:16px}
+.airport-boards.combined-view{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.airport-boards.single-view{grid-template-columns:minmax(0,1fr)}
+.board{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border:1px solid #243a53;border-radius:12px;background:linear-gradient(180deg,#0c1929 0%,#081321 100%);box-shadow:0 10px 30px #0003}
+.single-view .board-head{height:69px;padding:0 25px}
+.single-view .board-title{font-size:21px;letter-spacing:2px}
+.single-view .board-count{font-size:13px}
+.single-view th{height:52px;font-size:13px;padding:12px 16px}
+.single-view td{height:91px;padding:13px 16px}
+.single-view .flight-cell strong{font-size:30px}
+.single-view .route-cell{font-size:27px}
+.single-view .time-cell strong{font-size:35px}
+.single-view .facility-cell strong{font-size:30px}
+.single-view .status-pill{min-height:36px;padding:8px 13px;font-size:15px}
+.single-view .status-cell .update-flag{font-size:10px}
+.single-view .status-cell .update-detail{font-size:11px}
+.board-head{height:57px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 20px;border-bottom:1px solid #263d55;background:linear-gradient(90deg,#142940,#0d1d30);flex-shrink:0}
+.board-title{display:flex;align-items:center;gap:11px;font:900 17px var(--mono);letter-spacing:1.7px}
+.board-title:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 14px currentColor}
+.board-title.departure{color:#b2e5f0}.board-title.arrival{color:#c7baff}
+.board-count{color:#a1b4c9;font:700 11px var(--mono);letter-spacing:.6px}
+.table-scroll{min-height:0;flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:#2c4763 transparent}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{height:43px;padding:9px 12px;background:#091523;color:#91a8c1;text-align:left;font:800 10px var(--mono);letter-spacing:.7px;white-space:nowrap;border-bottom:1px solid #1c3047}
+td{height:76px;padding:10px 12px;border-top:1px solid #172a3e;color:#e3ebf5;font-size:16px;vertical-align:middle}
+tbody tr:first-child td{border-top:0}
+.flight-cell strong{display:block;color:#fff;font:850 23px var(--mono);letter-spacing:-.4px;line-height:1.05}
+.flight-cell small{display:block;margin-top:5px;color:#9bacc1;font:10px var(--mono);letter-spacing:.3px}
+.route-cell{color:#eef5fc;font:800 18px var(--mono);letter-spacing:.3px}
+.time-cell strong{display:block;color:#fff;font:850 25px var(--mono);letter-spacing:-.5px;line-height:1.05}
+.time-cell small{display:block;margin-top:5px;color:#96abc2;font:10px var(--mono);letter-spacing:.2px}.scheduled-note{display:inline-block;margin-left:5px;color:#8096ad;font-size:9px}
+.facility-cell strong{display:block;color:#fff;font:850 23px var(--mono);line-height:1.05}
+.facility-cell small{display:block;margin-top:5px;color:#9eb2c9;font:10px var(--mono);letter-spacing:.2px}
+.status-cell{white-space:normal}
+.status-pill{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:6px 10px;border-radius:6px;background:#20364b;color:#e2ebf5;font:850 12px var(--mono);letter-spacing:.3px;text-transform:uppercase;text-align:center;line-height:1.1}
+.status-pill.scheduled{background:#183849;color:#aee5f0}.status-pill.cancelled{background:#512631;color:#ffb0b5}.status-pill.delayed{background:#523e21;color:#ffdda0}.status-pill.boarding,.status-pill.check-in-open,.status-pill.final-call{background:#203b62;color:#c0d8ff}.status-pill.arrived,.status-pill.departed,.status-pill.completed{background:#1b4437;color:#b1f0cf}.status-pill.gate-change{background:#174a53;color:#a9f2f2}.status-pill.check-in-closed,.status-pill.gate-closed{background:#3a334d;color:#d3caff}
+.status-cell .update-flag{display:block;margin-top:6px;color:#ffd17b;font:900 9px var(--mono);letter-spacing:.8px}
+.status-cell .update-detail{display:block;margin-top:3px;color:#e0c88f;font:10px var(--mono);line-height:1.25;white-space:normal}
+.alert-row{background:linear-gradient(90deg,#2b281c7a,transparent 90%)}.alert-row.cancelled{background:linear-gradient(90deg,#48232c9c,transparent 92%)}.alert-row.gate-change{background:linear-gradient(90deg,#173b447a,transparent 92%)}
+.empty-board{min-height:170px;display:grid;place-items:center;padding:30px 18px;color:#9aacc1;font:800 15px var(--mono);letter-spacing:1px;text-align:center}
+.loading-card{min-height:220px;display:grid;place-items:center;padding:35px;text-align:center;background:#0b1828;border:1px solid var(--line);border-radius:10px;color:#b1c0d2;font-size:15px}
+.fids-footer{min-height:33px;display:flex;justify-content:space-between;align-items:center;gap:15px;border-top:1px solid #192b3e;color:#70859e;font:9px var(--mono);letter-spacing:.55px;flex-shrink:0}
+@keyframes marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(min-width:1200px) and (min-height:680px){
+  .fids-shell{height:100vh;min-height:680px;overflow:hidden}
+  .table-scroll{overflow-y:auto;overflow-x:hidden}
+}
+@media(max-width:1300px){
+  .fids-shell{padding:0 17px}
+  .header-tools{gap:8px}
+  .view-links a{padding:7px 8px;font-size:9px}
+  .airport-picker select{min-width:120px;max-width:195px;font-size:12px}
+  .header-meta{gap:8px;font-size:10px}
+  .board-title{font-size:14px}
+  td{padding:9px 8px}
+  .flight-cell strong{font-size:20px}.route-cell{font-size:15px}.time-cell strong{font-size:22px}.facility-cell strong{font-size:20px}
+}
+@media(max-width:980px){
+  .fids-shell{height:auto;min-height:100vh;overflow:visible;padding:0 14px}
+  .fids-header{align-items:flex-start;flex-direction:column;padding:14px 0;gap:13px}
+  .header-tools{width:100%;justify-content:space-between;flex-wrap:wrap}
+  .header-meta{margin-left:auto}
+  .fids-main{min-height:calc(100vh - 220px)}
+  .airport-boards.combined-view{grid-template-columns:1fr}
+  .board{min-height:390px}
+  .table-scroll{overflow:auto}
+}
+@media(max-width:600px){
+  .fids-shell{padding:0 9px}.fids-header{padding:11px 0}
+  .brand-mark{width:36px;height:36px;font-size:19px}.brand-copy strong{font-size:12px}.brand-copy small{font-size:8px}
+  .header-tools{gap:7px}.airport-picker{height:39px;padding:0 8px}.airport-picker>span{font-size:8px}.airport-picker select{min-width:100px;max-width:135px;font-size:11px}
+  .refresh-button{height:39px;padding:0 9px;font-size:10px}.refresh-button span:first-child{font-size:17px}
+  .view-links{order:3;width:100%;justify-content:center}.view-links a{flex:1;text-align:center}
+  .header-meta{font-size:9px}.live-indicator{font-size:8px}
+  .ticker{height:39px}.ticker-label{padding:0 9px;font-size:8px}.ticker-track{font-size:10px;gap:42px}
+  .fids-main{padding:15px 0 10px}.fids-heading{min-height:65px;align-items:flex-start}.eyebrow{font-size:8px}h1{font-size:30px}.airport-heading{font-size:11px}.display-meta{font-size:8px}
+  .board{min-height:340px}.board-head{height:46px;padding:0 12px}.board-title{font-size:12px}.board-count{font-size:9px}
+  .single-view .board-head{height:51px;padding:0 12px}.single-view .board-title{font-size:13px}.single-view .board-count{font-size:9px}
+  .single-view th{height:38px;font-size:9px;padding:8px}.single-view td{height:70px;padding:8px}
+  .single-view .flight-cell strong{font-size:20px}.single-view .route-cell{font-size:15px}.single-view .time-cell strong{font-size:22px}.single-view .facility-cell strong{font-size:20px}.single-view .status-pill{min-height:27px;padding:6px 9px;font-size:10px}
+  table{min-width:620px}th{height:36px;font-size:9px}td{height:66px;padding:8px}
+  .flight-cell strong{font-size:19px}.route-cell{font-size:15px}.time-cell strong{font-size:21px}.facility-cell strong{font-size:19px}.status-pill{min-height:27px;font-size:10px}
+  .fids-footer{padding:9px 0;flex-direction:column;align-items:flex-start;font-size:8px}
+}
+@media(prefers-reduced-motion:reduce){.ticker-track,.live-indicator i,.pulse-dot{animation:none}}
