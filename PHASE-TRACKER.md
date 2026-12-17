@@ -1,62 +1,56 @@
 # PHASE TRACKER — Blyns Airlines
 
-## Roadmap rasmi
-1. Foundation
-2. Airline & Airport Management
-3. Passenger Website
-4. Airport LCD / FIDS
-5. Staff Portal
-6. Self-Service Kiosk
-7. Integration & Testing
+**Build:** Admin v0.4.3 · 17 Disember 2026
 
-## Fokus semasa: Phase 2 sahaja
+## Phase 1 — Foundation
 
-### Airline Admin
-- [x] Portal berasingan
-- [x] Overview
-- [x] Fleet & Aircraft CRUD
-- [x] Seat Configuration CRUD
-- [x] Flights & Schedules CRUD
-- [x] Fares & Packages CRUD
-- [x] Automatic flightOperations on flight create/update
-- [x] Delete flight + related flightOperations
+- [x] Single Firebase project `blynsairsystem` and direct Web SDK configuration.
+- [x] Admin shared PIN UI gate (no Firebase Authentication).
+- [x] Shared Firestore schema and collection names retained.
 
-### Airport Admin
-- [x] Portal berasingan
-- [x] Overview / Active Airport selector
-- [x] Airport Registry CRUD
-- [x] Terminals CRUD
-- [x] Gates CRUD
-- [x] Counters CRUD
-- [x] Baggage Belts CRUD
-- [x] Local Flight Operations edit/delete
-- [x] Staff Records CRUD
+## Phase 2 — Airline & Airport Management
 
-### Shared Access
-- [x] One PIN for both Admin portals
-- [x] PIN fetched from Firestore `adminAccess/shared`
-- [x] localStorage session persistence
-- [x] Logout on each portal
-- [x] Cross-tab logout synchronization
+- [x] Airline Admin portal.
+- [x] Airport Admin portal.
+- [x] Multiple record creation flow (`Create & add another`).
+- [x] No artificial 250-record list cap.
+- [x] Multi-airport / multi-terminal / multi-gate / multi-counter / multi-belt support.
+- [x] Gate/Counter/Belt IDs scoped by Airport + Terminal + resource code.
+- [x] Airport Admin reads Airline-owned `flights.status` live via `flightId`.
+- [x] Airport local status remains in `flightOperations.status`.
+- [ ] Live Firebase CRUD verification by user.
+- [ ] End-to-end verification of aircraft, seat map, flights and linked airport operations.
 
-### Firebase
-- [x] Official `blynsairsystem` config
-- [x] Direct Firebase Web SDK
-- [x] No Firebase Authentication
-- [x] No Worker / Pages Function / Cloud Function / API proxy
-- [x] Read-only client access to `adminAccess/shared`
-- [x] Rules file includes read-only `get` access to `adminAccess/shared`
-- [ ] Publish Rules in Firebase Console
-- [ ] Create `adminAccess/shared` PIN document
-- [ ] Test all CRUD using actual Firestore
-- [ ] Verify PIN and persistent session on both deployed portals
+## Pre-Phase FIDS — limited approved utility
 
-### Testing / approval
-- [x] Mock browser UI test: both PIN pages, wrong/correct PIN, navigation and logout
-- [ ] Visual review on actual local static hosting/origin
-- [ ] Firestore Rules Emulator test
-- [ ] Firebase live test
-- [ ] Cloudflare Pages deployment
-- [ ] Owner review and approval
+- [x] Standalone `fids.html` read-only page.
+- [x] Combined Arrival and Departure boards for all airports.
+- [x] Optional one-airport filter via URL query string.
+- [x] Direct Firebase live snapshots; existing collections only.
+- [x] Dark readable design and automatically sliding ticker.
+- [x] Highlight changes to flight status/schedule/route/aircraft and airport gate/status/time/counter/belt via browser baseline.
+- [ ] Live Firebase/browser verification by user.
 
-**Phase 2 status:** Implementation package v0.4 prepared. Mock UI checks passed; CRUD, Firestore Rules, Firebase live and deployment are not yet tested. Not approved as complete. Do not start Phase 3.
+## Phase 3 — Passenger Website
+
+- [ ] Not started.
+
+## Phase 4 — Full Airport LCD / FIDS
+
+- [ ] Not started. Pre-Phase FIDS does not replace this phase.
+
+## Phase 5 — Staff Portal
+
+- [ ] Not started.
+
+## Phase 6 — Self-Service Kiosk
+
+- [ ] Not started.
+
+## Phase 7 — Integration & Testing
+
+- [ ] Not started.
+
+## Current delivery status
+
+Code package v0.4.3 created and statically checked. Live Firebase and deployment tests remain pending. Scope in this revision: Airline Admin, Airport Admin, and the explicitly requested limited Pre-Phase FIDS only.

@@ -1,39 +1,33 @@
-# CHANGELOG — Blyns Airlines Admin
+# CHANGELOG — Blyns Airlines
 
-## v0.4 — 17 Disember 2026
+## v0.4.3 — Multi-record Admin, Live Status Sync & Pre-Phase FIDS
 
-**Asas revisi:** Master Blueprint v1.3. Fokus Phase 2 sahaja: Airline Admin dan Airport Admin untuk sistem tertutup komuniti kecil.
+**Tarikh:** 17 Disember 2026
+
+### Isu asal
+- Pengguna melaporkan penciptaan rekod di Airline dan Airport terasa terhad kepada satu/terhad.
+- Flight status yang dikawal Airline tidak diselaraskan dengan jelas pada Airport Admin.
+- Pengguna meminta Pre-Phase FIDS ringkas yang terus menunjukkan maklumat penting Arrival + Departure.
 
 ### Perubahan
-- Menambah satu shared PIN page pada kedua-dua portal.
-- PIN dibaca terus daripada Firestore `adminAccess/shared` melalui Firebase Web SDK.
-- Tiada Firebase Authentication atau servis perantara.
-- Sesi dikekalkan melalui `localStorage` pada origin yang sama; logout memadam sesi dan menyegerakkan logout ke tab lain.
-- Menambah butang Log out pada kedua-dua portal.
-- Mengaktifkan tindakan delete bagi Flight dan Airport Flight Operations.
-- Delete untuk flight membersihkan operasi berkaitan; delete aircraft membersihkan seat map, flights dan operations yang bergantung padanya; delete airport/terminal/resource membersihkan rekod turunan mengikut pemilikan.
-- Firestore Rules membenarkan `get` pada `adminAccess/shared` sahaja; perubahan PIN dibuat oleh pemilik melalui Firebase Console.
-- README, Phase Tracker dan panduan setup dikemas kini.
+- Buang had query aplikasi 250 rekod dan semua Firestore `limit()` pada senarai Phase 2.
+- Tambah `Create & add another` untuk memasukkan banyak rekod secara berterusan tanpa menutup modal.
+- Semak ID terus di Firestore sebelum create bagi mengelakkan dokumen sedia ada tertindih oleh cache.
+- Scope ID Gate, Counter dan Baggage Belt mengikut Airport + Terminal + kod supaya kod sama boleh wujud pada terminal berlainan.
+- Kekalkan Firestore schema dan `flightOperations` asal; tiada collection atau medan tambahan diperkenalkan.
+- Airport Admin membaca `flights.status` terus melalui `flightId` dengan listener Firestore live; `flightOperations.status` kekal status tempatan.
+- FIDS membandingkan live snapshots dengan baseline `localStorage` untuk mengesan perubahan flight, gate, status tempatan, masa, counter dan baggage belt.
+- Tambah local status `gate-change` sebagai nilai pilihan dalam medan status tempatan sedia ada.
+- Tambah `fids.html` read-only, dark modern design, unified arrivals/departures, live Firebase snapshots, scrolling ticker dan highlight 12 jam.
+- Tiada koleksi Firestore baharu, tiada service perantara, tiada perubahan kepada PIN/admin access atau Firebase Rules.
 
-### Kekal
-- Firebase project dan konfigurasi rasmi `blynsairsystem`.
-- Direct Firebase Web SDK.
-- No Auth, no Worker/Pages Function/Cloud Function/API proxy/server perantara.
-- Firestore schema blueprint dikekalkan; hanya satu dokumen konfigurasi `adminAccess/shared` ditambah atas permintaan pemilik.
-- Airline/Airport data authority kekal berasingan.
-- Tiada Passenger Website, FIDS, Staff Portal, Kiosk, printing atau modul fasa lain.
+### Pre-Phase exception
+Pre-Phase FIDS ialah paparan ringkas yang diminta pengguna, bukan penggantian Phase 4. FIDS penuh, display configurations dan pengurusan skrin kekal di Phase 4.
 
-### Pengesahan
-- Sintaks JavaScript: lulus `node --check`.
-- Kedua-dua dokumen HTML: lulus parsing.
-- Ujian UI browser menggunakan Firestore mock: PIN page kedua-dua portal, PIN salah/betul, navigasi halaman Phase 2 dan logout lulus tanpa ralat runtime.
-- Semakan statik terhadap tindakan create/edit/delete dan cleanup berkaitan dibuat; operasi CRUD belum diuji terhadap Firestore sebenar.
-- Firestore Emulator / Firebase live / Cloudflare deploy: belum dilaksanakan.
-
-## v0.3
-- Dua portal Admin dengan CRUD Phase 2, Direct Firebase SDK dan Firestore Rules.
-- Tiada login page.
-- Tidak diluluskan selepas arahan baharu menambah satu shared Admin PIN.
-
-## v0.2
-- Menggunakan Cloudflare Pages Function perantara; bercanggah dengan Blueprint v1.2 dan tidak diluluskan untuk deployment.
+### Status ujian
+- JavaScript syntax: passed.
+- HTML parse: passed.
+- CSS structural check: passed.
+- Static audit for unbounded listing: passed.
+- Static audit for schema preservation: passed.
+- Firebase Emulator/live Firebase and browser deployment: not run; requires the user's Firebase project and deployment environment.

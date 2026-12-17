@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <title>Flight Information · Blyns Airlines</title>
+  <link rel="stylesheet" href="assets/css/fids.css">
+</head>
+<body>
+  <div class="fids-shell">
+    <header class="fids-header">
+      <div class="brand-lockup"><div class="brand-mark">B</div><div><strong>BLYNS AIRLINES</strong><span>FLIGHT INFORMATION DISPLAY</span></div></div>
+      <div class="header-meta"><span class="live-indicator"><i></i> LIVE DATA</span><span id="clock">--:--:--</span></div>
+    </header>
+    <div class="ticker" aria-label="Flight update announcements"><div class="ticker-label">FLIGHT UPDATES</div><div class="ticker-window"><div class="ticker-track" id="ticker-track"><span>Connecting to flight information…</span></div></div></div>
+    <main class="fids-main">
+      <div class="fids-title-row"><div><div class="eyebrow">AIRPORT NETWORK</div><h1>Arrivals <span>&amp;</span> Departures</h1><p id="scope-label">All airports · Live operational information</p></div><div class="refresh-meta"><span class="pulse-dot"></span><span id="last-updated">Connecting…</span></div></div>
+      <div id="connection-alert" class="connection-alert hidden"></div>
+      <div id="airport-boards" class="airport-boards"><div class="loading-card">Loading airport and flight information…</div></div>
+    </main>
+    <footer class="fids-footer"><span>BLYNS AIRLINES · SIMULATION DISPLAY</span><span>Times shown in local simulation time · Information may change</span></footer>
+  </div>
+  <script type="module" src="assets/js/fids.js"></script>
+</body>
+</html>

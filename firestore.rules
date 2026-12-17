@@ -2,216 +2,56 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function airportExists(airportId) {
-      return existsAfter(/databases/$(database)/documents/airports/$(airportId));
+    // BLYNS AIRLINES — PHASE 2 ADMIN DATABASE ACCESS
+    // Private small-community simulation. No Firebase Authentication is used.
+    // All Phase 2 Admin collections allow direct browser CRUD.
+    // These rules intentionally do not validate document fields or cross-document references.
+    // Keep fictional/demo data only. Firestore cannot distinguish Admin UI from another
+    // unauthenticated browser when Firebase Authentication/backend are intentionally absent.
+
+    match /airports/{documentId} {
+      allow read, create, update, delete: if true;
+    }
+    match /terminals/{documentId} {
+      allow read, create, update, delete: if true;
+    }
+    match /gates/{documentId} {
+      allow read, create, update, delete: if true;
+    }
+    match /counters/{documentId} {
+      allow read, create, update, delete: if true;
+    }
+    match /baggageBelts/{documentId} {
+      allow read, create, update, delete: if true;
+    }
+    match /aircraft/{documentId} {
+      allow read, create, update, delete: if true;
+    }
+    match /seatMaps/{documentId} {
+      allow read, create, update, delete: if true;
+    }
+    match /flights/{documentId} {
+      allow read, create, update, delete: if true;
+    }
+    match /flightOperations/{documentId} {
+      allow read, create, update, delete: if true;
+    }
+    match /faresPackages/{documentId} {
+      allow read, create, update, delete: if true;
+    }
+    match /staff/{documentId} {
+      allow read, create, update, delete: if true;
     }
 
-    function airportMatchesTerminal(terminalId, airportId) {
-      return existsAfter(/databases/$(database)/documents/terminals/$(terminalId))
-        && getAfter(/databases/$(database)/documents/terminals/$(terminalId)).data.airportId == airportId;
-    }
-
-    function validAirport(id) {
-      let d = request.resource.data;
-      return d.keys().hasAll(['airportId', 'code', 'name', 'location', 'active'])
-        && d.keys().hasOnly(['airportId', 'code', 'name', 'location', 'active'])
-        && d.airportId == id
-        && d.code is string && d.name is string && d.location is string && d.active is bool;
-    }
-
-    function validTerminal(id) {
-      let d = request.resource.data;
-      return d.keys().hasAll(['terminalId', 'airportId', 'name', 'code', 'active'])
-        && d.keys().hasOnly(['terminalId', 'airportId', 'name', 'code', 'active'])
-        && d.terminalId == id && d.airportId is string && d.name is string
-        && d.code is string && d.active is bool
-        && airportExists(d.airportId);
-    }
-
-    function validGate(id) {
-      let d = request.resource.data;
-      return d.keys().hasAll(['gateId', 'airportId', 'terminalId', 'code', 'active'])
-        && d.keys().hasOnly(['gateId', 'airportId', 'terminalId', 'code', 'active'])
-        && d.gateId == id && d.airportId is string && d.terminalId is string
-        && d.code is string && d.active is bool
-        && airportMatchesTerminal(d.terminalId, d.airportId);
-    }
-
-    function validCounter(id) {
-      let d = request.resource.data;
-      return d.keys().hasAll(['counterId', 'airportId', 'terminalId', 'code', 'type', 'active'])
-        && d.keys().hasOnly(['counterId', 'airportId', 'terminalId', 'code', 'type', 'active'])
-        && d.counterId == id && d.airportId is string && d.terminalId is string
-        && d.code is string && d.type is string && d.active is bool
-        && airportMatchesTerminal(d.terminalId, d.airportId);
-    }
-
-    function validBelt(id) {
-      let d = request.resource.data;
-      return d.keys().hasAll(['beltId', 'airportId', 'terminalId', 'code', 'active'])
-        && d.keys().hasOnly(['beltId', 'airportId', 'terminalId', 'code', 'active'])
-        && d.beltId == id && d.airportId is string && d.terminalId is string
-        && d.code is string && d.active is bool
-        && airportMatchesTerminal(d.terminalId, d.airportId);
-    }
-
-    function validAircraft(id) {
-      let d = request.resource.data;
-      return d.keys().hasAll(['aircraftId', 'manufacturer', 'model', 'registration', 'capacity', 'seatMapId', 'status'])
-        && d.keys().hasOnly(['aircraftId', 'manufacturer', 'model', 'registration', 'capacity', 'seatMapId', 'status'])
-        && d.aircraftId == id && d.manufacturer is string && d.model is string
-        && d.registration is string && d.capacity is int && d.capacity > 0
-        && d.seatMapId is string && d.status is string
-        && (d.seatMapId == "" || (
-          existsAfter(/databases/$(database)/documents/seatMaps/$(d.seatMapId))
-          && getAfter(/databases/$(database)/documents/seatMaps/$(d.seatMapId)).data.aircraftId == id
-          && getAfter(/databases/$(database)/documents/seatMaps/$(d.seatMapId)).data.model == d.model
-          && getAfter(/databases/$(database)/documents/seatMaps/$(d.seatMapId)).data.seatDefinitions.size() <= d.capacity
-        ));
-    }
-
-    function validSeatMap(id) {
-      let d = request.resource.data;
-      return d.keys().hasAll(['seatMapId', 'aircraftId', 'model', 'cabinLayout', 'seatDefinitions'])
-        && d.keys().hasOnly(['seatMapId', 'aircraftId', 'model', 'cabinLayout', 'seatDefinitions'])
-        && d.seatMapId == id && d.aircraftId is string && d.model is string
-        && d.cabinLayout is map && d.seatDefinitions is list
-        && d.cabinLayout.keys().hasAll(['rows', 'columns'])
-        && d.cabinLayout.rows is int && d.cabinLayout.columns is list
-        && (d.aircraftId == "" || (
-          existsAfter(/databases/$(database)/documents/aircraft/$(d.aircraftId))
-          && getAfter(/databases/$(database)/documents/aircraft/$(d.aircraftId)).data.seatMapId == id
-          && getAfter(/databases/$(database)/documents/aircraft/$(d.aircraftId)).data.model == d.model
-          && d.seatDefinitions.size() <= getAfter(/databases/$(database)/documents/aircraft/$(d.aircraftId)).data.capacity
-        ));
-    }
-
-    function validFlight(id) {
-      let d = request.resource.data;
-      return d.keys().hasAll(['flightId', 'flightNumber', 'aircraftId', 'originAirportId', 'destinationAirportId', 'scheduledDeparture', 'scheduledArrival', 'status', 'farePackageIds'])
-        && d.keys().hasOnly(['flightId', 'flightNumber', 'aircraftId', 'originAirportId', 'destinationAirportId', 'scheduledDeparture', 'scheduledArrival', 'status', 'farePackageIds'])
-        && d.flightId == id && d.flightNumber is string && d.aircraftId is string
-        && d.originAirportId is string && d.destinationAirportId is string
-        && d.originAirportId != d.destinationAirportId
-        && d.scheduledDeparture is string && d.scheduledArrival is string
-        && d.status in ['scheduled', 'delayed', 'cancelled', 'departed', 'arrived', 'completed']
-        && d.farePackageIds is list
-        && existsAfter(/databases/$(database)/documents/aircraft/$(d.aircraftId))
-        && airportExists(d.originAirportId) && airportExists(d.destinationAirportId);
-    }
-
-    function validFlightOperation(id) {
-      let d = request.resource.data;
-      return d.keys().hasAll(['operationId', 'flightId', 'airportId', 'operationType', 'gateId', 'counterIds', 'beltId', 'status'])
-        && d.keys().hasOnly(['operationId', 'flightId', 'airportId', 'operationType', 'gateId', 'counterIds', 'beltId', 'status', 'estimatedDeparture', 'estimatedArrival'])
-        && d.operationId == id && d.flightId is string && d.airportId is string
-        && d.operationType in ['departure', 'arrival'] && d.gateId is string
-        && d.counterIds is list && d.beltId is string
-        && d.status in ['scheduled', 'check-in-open', 'check-in-closed', 'boarding', 'final-call', 'gate-closed', 'departed', 'arrived', 'delayed', 'completed']
-        && (!('estimatedDeparture' in d) || d.estimatedDeparture is string)
-        && (!('estimatedArrival' in d) || d.estimatedArrival is string)
-        && existsAfter(/databases/$(database)/documents/flights/$(d.flightId))
-        && airportExists(d.airportId)
-        && ((d.operationType == 'departure' && getAfter(/databases/$(database)/documents/flights/$(d.flightId)).data.originAirportId == d.airportId)
-          || (d.operationType == 'arrival' && getAfter(/databases/$(database)/documents/flights/$(d.flightId)).data.destinationAirportId == d.airportId))
-        && (d.gateId == "" || (
-          existsAfter(/databases/$(database)/documents/gates/$(d.gateId))
-          && getAfter(/databases/$(database)/documents/gates/$(d.gateId)).data.airportId == d.airportId
-        ))
-        && (d.beltId == "" || (
-          existsAfter(/databases/$(database)/documents/baggageBelts/$(d.beltId))
-          && getAfter(/databases/$(database)/documents/baggageBelts/$(d.beltId)).data.airportId == d.airportId
-        ));
-    }
-
-    function validFarePackage(id) {
-      let d = request.resource.data;
-      return d.keys().hasAll(['packageId', 'name', 'price', 'fareClass', 'baggageAllowance', 'meals', 'insurance', 'includedServices'])
-        && d.keys().hasOnly(['packageId', 'name', 'price', 'fareClass', 'baggageAllowance', 'meals', 'insurance', 'includedServices'])
-        && d.packageId == id && d.name is string && d.price is number && d.price >= 0
-        && d.fareClass is string && d.baggageAllowance is map
-        && d.baggageAllowance.keys().hasAll(['model', 'checkedKg', 'cabinKg'])
-        && d.baggageAllowance.model in ['individual', 'shared']
-        && d.baggageAllowance.checkedKg is number && d.baggageAllowance.cabinKg is number
-        && d.meals is list && d.insurance is bool && d.includedServices is list;
-    }
-
-    function validStaff(id) {
-      let d = request.resource.data;
-      return d.keys().hasAll(['staffId', 'airportId', 'displayName', 'pinVerifier', 'active', 'createdAt'])
-        && d.keys().hasOnly(['staffId', 'airportId', 'displayName', 'pinVerifier', 'active', 'createdAt'])
-        && d.staffId == id && d.airportId is string && d.displayName is string
-        && d.pinVerifier is string && d.active is bool && d.createdAt is timestamp
-        && airportExists(d.airportId);
-    }
-
-    // No Firebase Authentication is used. These rules validate document shape,
-    // not the identity or role of the person using the public browser portal.
-    // This is suitable only for controlled simulation data, never private data.
-    match /airports/{id} {
-      allow read: if true;
-      allow create, update: if validAirport(id);
-      allow delete: if true;
-    }
-    match /terminals/{id} {
-      allow read: if true;
-      allow create, update: if validTerminal(id);
-      allow delete: if true;
-    }
-    match /gates/{id} {
-      allow read: if true;
-      allow create, update: if validGate(id);
-      allow delete: if true;
-    }
-    match /counters/{id} {
-      allow read: if true;
-      allow create, update: if validCounter(id);
-      allow delete: if true;
-    }
-    match /baggageBelts/{id} {
-      allow read: if true;
-      allow create, update: if validBelt(id);
-      allow delete: if true;
-    }
-    match /aircraft/{id} {
-      allow read: if true;
-      allow create, update: if validAircraft(id);
-      allow delete: if true;
-    }
-    match /seatMaps/{id} {
-      allow read: if true;
-      allow create, update: if validSeatMap(id);
-      allow delete: if true;
-    }
-    match /flights/{id} {
-      allow read: if true;
-      allow create, update: if validFlight(id);
-      allow delete: if true;
-    }
-    match /flightOperations/{id} {
-      allow read: if true;
-      allow create, update: if validFlightOperation(id);
-      allow delete: if true;
-    }
-    match /faresPackages/{id} {
-      allow read: if true;
-      allow create, update: if validFarePackage(id);
-      allow delete: if true;
-    }
-    match /staff/{id} {
-      allow read: if true;
-      allow create, update: if validStaff(id);
-      allow delete: if true;
-    }
-
-    // Shared private-community Admin PIN. The browser may read this one document to unlock
-    // the two portals; writes are made manually by the project owner in Firebase Console.
-    match /adminAccess/{id} {
-      allow get: if id == "shared";
+    // Shared Admin PIN document: portal may read the exact document to unlock;
+    // PIN changes remain manual in Firebase Console.
+    match /adminAccess/{documentId} {
+      allow get: if documentId == 'shared';
       allow list, create, update, delete: if false;
     }
 
-    // Later-phase collections remain untouched and inaccessible from this package.
+    // Collections for later phases remain closed until that phase is implemented
+    // and its limited passenger/staff data flows are defined.
     match /{document=**} {
       allow read, write: if false;
     }

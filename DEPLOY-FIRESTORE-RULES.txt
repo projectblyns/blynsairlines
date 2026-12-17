@@ -1,0 +1,11 @@
+BLYNS AIRLINES — FIRESTORE RULES
+
+Rules tidak berubah dalam v0.4.3. Gunakan Rules v0.4.2 yang telah diterbitkan untuk koleksi Phase 2.
+
+1. Jika Rules v0.4.2 belum diterbitkan, buka Firebase Console → project blynsairsystem.
+2. Buka Firestore Database → Rules.
+3. Gantikan kandungan dengan fail firestore.rules dalam pakej ini.
+4. Click Publish.
+5. Refresh Airline Admin / Airport Admin dan uji CRUD.
+
+Pre-Phase FIDS hanya membaca koleksi sedia ada: airports, flights, flightOperations, terminals, gates, counters dan baggageBelts.

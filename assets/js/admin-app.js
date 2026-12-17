@@ -1,7 +1,7 @@
 import { firebaseConfig } from "./firebase-config.js";
 import { db } from "./firebase.js";
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, limit, query, serverTimestamp,
+  collection, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp,
   setDoc, where, writeBatch
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
@@ -26,7 +26,6 @@ const money = value => `RM ${Number(value || 0).toLocaleString("en-MY", { minimu
 const portalKey = document.body.dataset.portal === "airport" ? "airport" : "airline";
 const isAirline = portalKey === "airline";
 const portalTitle = isAirline ? "Airline Admin" : "Airport Admin";
-const MAX_ROWS = 250;
 const ADMIN_SESSION_KEY = "blyns-admin-pin-session-v1";
 const ALLOWED_COLLECTIONS = new Set([
   "airports", "terminals", "gates", "counters", "baggageBelts",
@@ -60,6 +59,8 @@ const MODULES = {
   staff: { title: "Airport Staff Records", kicker: "AIRPORT ADMINISTRATION", description: "Cipta dan urus Staff ID, PIN verifier dan status staf. Portal staf ialah fasa berasingan.", collection: "staff", add: "Add staff record" }
 };
 
+let flightSyncUnsubscribe = null;
+
 let state = {
   page: "overview",
   selectedAirport: sessionStorage.getItem("blyns-active-airport") || "",
@@ -81,6 +82,19 @@ function showToast(message, kind = "") {
   clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(() => node?.remove(), 3600);
 }
+
+function describeFirebaseError(error, context = "Operasi") {
+  console.error(`[Blyns Airlines] ${context}`, error);
+  const code = String(error?.code || "");
+  if (code === "permission-denied" || code.endsWith("/permission-denied")) {
+    return `${context} ditolak oleh Firestore Rules (permission-denied). Terbitkan firestore.rules daripada pakej v0.4.2 di Firebase Console → Firestore Database → Rules → Publish. Pastikan juga dokumen adminAccess/shared wujud dengan field pin bertipe String.`;
+  }
+  if (code === "failed-precondition" || code.endsWith("/failed-precondition")) {
+    return `${context} gagal kerana prasyarat Firestore tidak dipenuhi. Semak mesej Firebase: ${error?.message || code}`;
+  }
+  return `${context} gagal${code ? ` (${code})` : ""}: ${error?.message || "Ralat tidak diketahui."}`;
+}
+
 function assertCollection(collectionName) {
   if (!ALLOWED_COLLECTIONS.has(collectionName)) throw new Error(`Collection ${collectionName} is not enabled in Phase 2.`);
 }
@@ -96,8 +110,8 @@ async function queryCollection(collectionName, filter = {}) {
   if (filter.field && filter.value !== undefined && filter.value !== "") {
     constraints.push(where(filter.field, "==", filter.value));
   }
-  constraints.push(limit(filter.limit || MAX_ROWS));
-  const result = await getDocs(query(reference, ...constraints));
+  // No artificial record cap: Admin lists every matching document in this small-community system.
+  const result = await getDocs(constraints.length ? query(reference, ...constraints) : reference);
   return result.docs.map(rowFromSnapshot);
 }
 
@@ -117,11 +131,11 @@ async function saveFlightWithOperations(id, data) {
   const flightRef = doc(db, "flights", id);
   const oldSnapshot = await getDoc(flightRef);
   const oldFlight = oldSnapshot.exists() ? oldSnapshot.data() : null;
-  const operationSnapshot = await getDocs(query(collection(db, "flightOperations"), where("flightId", "==", id), limit(10)));
+  const operationSnapshot = await getDocs(query(collection(db, "flightOperations"), where("flightId", "==", id)));
   const oldOperations = operationSnapshot.docs.map(rowFromSnapshot);
   const desired = [
-    { airportId: data.originAirportId, operationType: "departure", estimateField: "estimatedDeparture", scheduleField: "scheduledDeparture" },
-    { airportId: data.destinationAirportId, operationType: "arrival", estimateField: "estimatedArrival", scheduleField: "scheduledArrival" }
+    { airportId: data.originAirportId, operationType: "departure" },
+    { airportId: data.destinationAirportId, operationType: "arrival" }
   ];
   const batch = writeBatch(db);
   batch.set(flightRef, cleanFirestoreData(data), { merge: true });
@@ -130,7 +144,6 @@ async function saveFlightWithOperations(id, data) {
   for (const item of desired) {
     const existing = oldOperations.find(row => row.airportId === item.airportId && row.operationType === item.operationType);
     const operationId = existing?.operationId || `${id}__${item.airportId}__${item.operationType}`;
-    const operationRef = doc(db, "flightOperations", operationId);
     const initial = {
       operationId,
       flightId: id,
@@ -141,27 +154,35 @@ async function saveFlightWithOperations(id, data) {
       beltId: "",
       status: "scheduled"
     };
+
     if (item.operationType === "departure") {
       const previousEstimate = existing?.estimatedDeparture;
-      const previousSchedule = oldFlight?.scheduledDeparture;
+      const previousSchedule = previousScheduleSafe(oldFlight, "scheduledDeparture");
       initial.estimatedDeparture = existing && previousEstimate && previousEstimate !== previousSchedule
         ? previousEstimate : data.scheduledDeparture;
     } else {
       const previousEstimate = existing?.estimatedArrival;
-      const previousSchedule = oldFlight?.scheduledArrival;
+      const previousSchedule = previousScheduleSafe(oldFlight, "scheduledArrival");
       initial.estimatedArrival = existing && previousEstimate && previousEstimate !== previousSchedule
         ? previousEstimate : data.scheduledArrival;
     }
+
     if (existing) {
       Object.assign(initial, cleanFirestoreData(existing));
       initial.operationId = operationId;
       initial.flightId = id;
       initial.airportId = item.airportId;
       initial.operationType = item.operationType;
-      if (item.operationType === "departure" && (!existing.estimatedDeparture || existing.estimatedDeparture === previousScheduleSafe(oldFlight, "scheduledDeparture"))) initial.estimatedDeparture = data.scheduledDeparture;
-      if (item.operationType === "arrival" && (!existing.estimatedArrival || existing.estimatedArrival === previousScheduleSafe(oldFlight, "scheduledArrival"))) initial.estimatedArrival = data.scheduledArrival;
+      // Keep Airport-owned gate/counter/belt/local status fields unchanged.
+      if (item.operationType === "departure" && (!existing.estimatedDeparture || existing.estimatedDeparture === previousScheduleSafe(oldFlight, "scheduledDeparture"))) {
+        initial.estimatedDeparture = data.scheduledDeparture;
+      }
+      if (item.operationType === "arrival" && (!existing.estimatedArrival || existing.estimatedArrival === previousScheduleSafe(oldFlight, "scheduledArrival"))) {
+        initial.estimatedArrival = data.scheduledArrival;
+      }
     }
-    batch.set(operationRef, cleanFirestoreData(initial), { merge: true });
+
+    batch.set(doc(db, "flightOperations", operationId), cleanFirestoreData(initial), { merge: true });
     keptIds.add(operationId);
   }
 
@@ -171,7 +192,6 @@ async function saveFlightWithOperations(id, data) {
   }
   await batch.commit();
 }
-
 function previousScheduleSafe(flight, field) { return flight?.[field] || ""; }
 
 async function saveAircraftWithSeatMap(id, data) {
@@ -214,11 +234,18 @@ async function saveSeatMapWithAircraft(id, data) {
   const mapRef = doc(db, "seatMaps", id);
   const oldSnapshot = await getDoc(mapRef);
   const oldMap = oldSnapshot.exists() ? oldSnapshot.data() : null;
-  const newAircraftId = data.aircraftId || "";
-  const aircraft = newAircraftId ? await getRecord("aircraft", newAircraftId) : null;
-  if (!aircraft) throw new Error("Aircraft yang dipilih tidak ditemui.");
-  const seatCount = Array.isArray(data.seatDefinitions) ? data.seatDefinitions.length : 0;
-  if (seatCount > Number(aircraft.capacity || 0)) throw new Error(`Seat map mempunyai ${seatCount} tempat duduk, melebihi kapasiti ${aircraft.registration} (${aircraft.capacity}).`);
+  const newAircraftId = String(data.aircraftId || "").trim();
+  if (!newAircraftId) throw new Error("Pilih aircraft sebelum menyimpan seat map.");
+  const aircraft = await getRecord("aircraft", newAircraftId);
+  if (!aircraft) throw new Error(`Aircraft ${newAircraftId} tidak ditemui dalam koleksi aircraft.`);
+  const seatDefinitions = Array.isArray(data.seatDefinitions) ? data.seatDefinitions : [];
+  const seatCount = seatDefinitions.length;
+  const capacity = Number(aircraft.capacity || 0);
+  if (!Number.isInteger(capacity) || capacity <= 0) throw new Error("Kapasiti aircraft mesti nombor bulat yang lebih besar daripada sifar.");
+  if (seatCount !== capacity) throw new Error(`Seat map mempunyai ${seatCount} tempat duduk tetapi kapasiti aircraft ${aircraft.registration || newAircraftId} ialah ${capacity}. Laraskan rows/columns supaya jumlah tempat duduk sama dengan kapasiti.`);
+  const codes = seatDefinitions.map(seat => String(seat.seatCode || ""));
+  if (codes.some(code => !code) || new Set(codes).size !== codes.length) throw new Error("Seat code kosong atau berulang dikesan. Semak bilangan rows dan columns.");
+  data.aircraftId = newAircraftId;
   data.model = aircraft.model;
 
   const batch = writeBatch(db);
@@ -238,6 +265,7 @@ async function saveSeatMapWithAircraft(id, data) {
     }
   }
   batch.set(doc(db, "aircraft", newAircraftId), { seatMapId: id }, { merge: true });
+  // Seat map and aircraft backlink are saved in one direct Firestore batch.
   await batch.commit();
 }
 
@@ -260,9 +288,8 @@ async function commitDeletes(references) {
 }
 
 async function updateOperationsForDeletedResources(airportId, { gateIds = [], counterIds = [], beltIds = [] } = {}) {
-  const operations = await queryCollection("flightOperations", { field: "airportId", value: airportId, limit: MAX_ROWS });
-  const batch = writeBatch(db);
-  let changes = 0;
+  const operations = await queryCollection("flightOperations", { field: "airportId", value: airportId });
+  const updates = [];
   for (const operation of operations) {
     const patch = {};
     if (gateIds.includes(operation.gateId)) patch.gateId = "";
@@ -270,41 +297,41 @@ async function updateOperationsForDeletedResources(airportId, { gateIds = [], co
     if (Array.isArray(operation.counterIds) && counterIds.some(id => operation.counterIds.includes(id))) {
       patch.counterIds = operation.counterIds.filter(id => !counterIds.includes(id));
     }
-    if (Object.keys(patch).length) {
-      batch.update(doc(db, "flightOperations", operation.id), patch);
-      changes++;
-    }
+    if (Object.keys(patch).length) updates.push({ ref: doc(db, "flightOperations", operation.id), patch });
   }
-  if (changes) await batch.commit();
-  return changes;
+  for (let offset = 0; offset < updates.length; offset += 450) {
+    const batch = writeBatch(db);
+    updates.slice(offset, offset + 450).forEach(item => batch.update(item.ref, item.patch));
+    await batch.commit();
+  }
+  return updates.length;
 }
-
 async function removeRecord(collectionName, id) {
   assertCollection(collectionName);
   const docRef = doc(db, collectionName, id);
   const deleteRefs = [docRef];
 
   if (collectionName === "flights") {
-    const operations = await getDocs(query(collection(db, "flightOperations"), where("flightId", "==", id), limit(MAX_ROWS)));
+    const operations = await getDocs(query(collection(db, "flightOperations"), where("flightId", "==", id)));
     operations.docs.forEach(row => deleteRefs.push(row.ref));
   }
 
   if (collectionName === "aircraft") {
     // Airline-owned aircraft deletion also removes its seat map, flights and generated airport operations.
     const [maps, flights] = await Promise.all([
-      getDocs(query(collection(db, "seatMaps"), where("aircraftId", "==", id), limit(MAX_ROWS))),
-      getDocs(query(collection(db, "flights"), where("aircraftId", "==", id), limit(MAX_ROWS)))
+      getDocs(query(collection(db, "seatMaps"), where("aircraftId", "==", id))),
+      getDocs(query(collection(db, "flights"), where("aircraftId", "==", id)))
     ]);
     maps.docs.forEach(row => deleteRefs.push(row.ref));
     for (const flight of flights.docs) {
       deleteRefs.push(flight.ref);
-      const operations = await getDocs(query(collection(db, "flightOperations"), where("flightId", "==", flight.id), limit(10)));
+      const operations = await getDocs(query(collection(db, "flightOperations"), where("flightId", "==", flight.id)));
       operations.docs.forEach(row => deleteRefs.push(row.ref));
     }
   }
 
   if (collectionName === "seatMaps") {
-    const aircraft = await getDocs(query(collection(db, "aircraft"), where("seatMapId", "==", id), limit(MAX_ROWS)));
+    const aircraft = await getDocs(query(collection(db, "aircraft"), where("seatMapId", "==", id)));
     if (!aircraft.empty) {
       const batch = writeBatch(db);
       aircraft.docs.forEach(row => batch.update(row.ref, { seatMapId: "" }));
@@ -313,7 +340,7 @@ async function removeRecord(collectionName, id) {
   }
 
   if (collectionName === "faresPackages") {
-    const flights = await getDocs(query(collection(db, "flights"), where("farePackageIds", "array-contains", id), limit(MAX_ROWS)));
+    const flights = await getDocs(query(collection(db, "flights"), where("farePackageIds", "array-contains", id)));
     if (!flights.empty) {
       const batch = writeBatch(db);
       flights.docs.forEach(row => {
@@ -327,28 +354,28 @@ async function removeRecord(collectionName, id) {
   if (collectionName === "airports") {
     // Airport Admin cannot delete an airport still used as an origin/destination by an Airline-owned flight.
     const [originFlights, destinationFlights] = await Promise.all([
-      getDocs(query(collection(db, "flights"), where("originAirportId", "==", id), limit(1))),
-      getDocs(query(collection(db, "flights"), where("destinationAirportId", "==", id), limit(1)))
+      getDocs(query(collection(db, "flights"), where("originAirportId", "==", id))),
+      getDocs(query(collection(db, "flights"), where("destinationAirportId", "==", id)))
     ]);
     if (!originFlights.empty || !destinationFlights.empty) {
       throw new Error("Airport ini masih digunakan oleh penerbangan. Padam atau pindahkan penerbangan melalui Airline Admin dahulu.");
     }
     const [terminals, gates, counters, belts, operations, staff] = await Promise.all([
-      getDocs(query(collection(db, "terminals"), where("airportId", "==", id), limit(MAX_ROWS))),
-      getDocs(query(collection(db, "gates"), where("airportId", "==", id), limit(MAX_ROWS))),
-      getDocs(query(collection(db, "counters"), where("airportId", "==", id), limit(MAX_ROWS))),
-      getDocs(query(collection(db, "baggageBelts"), where("airportId", "==", id), limit(MAX_ROWS))),
-      getDocs(query(collection(db, "flightOperations"), where("airportId", "==", id), limit(MAX_ROWS))),
-      getDocs(query(collection(db, "staff"), where("airportId", "==", id), limit(MAX_ROWS)))
+      getDocs(query(collection(db, "terminals"), where("airportId", "==", id))),
+      getDocs(query(collection(db, "gates"), where("airportId", "==", id))),
+      getDocs(query(collection(db, "counters"), where("airportId", "==", id))),
+      getDocs(query(collection(db, "baggageBelts"), where("airportId", "==", id))),
+      getDocs(query(collection(db, "flightOperations"), where("airportId", "==", id))),
+      getDocs(query(collection(db, "staff"), where("airportId", "==", id)))
     ]);
     [terminals, gates, counters, belts, operations, staff].forEach(snapshot => snapshot.docs.forEach(row => deleteRefs.push(row.ref)));
   }
 
   if (collectionName === "terminals") {
     const [gates, counters, belts] = await Promise.all([
-      getDocs(query(collection(db, "gates"), where("terminalId", "==", id), limit(MAX_ROWS))),
-      getDocs(query(collection(db, "counters"), where("terminalId", "==", id), limit(MAX_ROWS))),
-      getDocs(query(collection(db, "baggageBelts"), where("terminalId", "==", id), limit(MAX_ROWS)))
+      getDocs(query(collection(db, "gates"), where("terminalId", "==", id))),
+      getDocs(query(collection(db, "counters"), where("terminalId", "==", id))),
+      getDocs(query(collection(db, "baggageBelts"), where("terminalId", "==", id)))
     ]);
     const airportId = (state.cache.terminals || []).find(row => row.id === id)?.airportId;
     const gateIds = gates.docs.map(row => row.id);
@@ -404,7 +431,7 @@ async function loadCollections(collections, airportScoped = []) {
 }
 
 async function loadRelatedFlights(operations) {
-  const ids = [...new Set((operations || []).map(row => row.flightId).filter(Boolean))].slice(0, MAX_ROWS);
+  const ids = [...new Set((operations || []).map(row => row.flightId).filter(Boolean))];
   const records = await Promise.all(ids.map(id => getRecord("flights", id)));
   return records.filter(Boolean);
 }
@@ -421,7 +448,7 @@ async function pageData(page) {
     };
     state.cache = await loadCollections(groups[page] || groups.overview);
   } else {
-    const airports = await queryCollection("airports", { limit: 100 });
+    const airports = await queryCollection("airports", {});
     state.cache.airports = airports;
     if (page === "airports") return state.cache;
     const airportId = selectedAirportId(airports);
@@ -506,7 +533,7 @@ function renderAccess(message = "") {
       state.page = "overview";
       await renderWorkspace();
     } catch (error) {
-      errorNode.textContent = error.message || "Tidak dapat mengesahkan PIN. Semak sambungan Firestore.";
+      errorNode.textContent = describeFirebaseError(error, "Semakan PIN Admin");
       pinInput.value = "";
       pinInput.focus();
       submit.disabled = false;
@@ -517,9 +544,31 @@ function renderAccess(message = "") {
 
 function logoutAdmin() {
   try { localStorage.removeItem(ADMIN_SESSION_KEY); } catch {}
+  stopAirportFlightSync();
   closeModal();
   state.page = "overview";
   renderAccess("Anda telah log keluar.");
+}
+
+
+function startAirportFlightSync() {
+  if (isAirline || flightSyncUnsubscribe) return;
+  flightSyncUnsubscribe = onSnapshot(collection(db, "flights"), snapshot => {
+    state.cache.flights = snapshot.docs.map(rowFromSnapshot);
+    if (state.modal || !["overview", "operations"].includes(state.page)) return;
+    const content = $("#content");
+    if (!content) return;
+    content.innerHTML = state.page === "overview" ? overviewPage() : modulePage(state.page);
+    wirePageEvents();
+  }, error => {
+    console.warn("Airport Admin live flight-status sync", error);
+    showToast("Live airline status sync unavailable. Use Refresh data.", "error");
+  });
+}
+
+function stopAirportFlightSync() {
+  if (flightSyncUnsubscribe) flightSyncUnsubscribe();
+  flightSyncUnsubscribe = null;
 }
 
 async function renderWorkspace() {
@@ -539,11 +588,12 @@ async function renderWorkspace() {
       <section class="main-area">
         <header class="topbar">
           <div style="display:flex;align-items:center;gap:12px"><button class="btn btn-soft btn-sm mobile-menu" data-action="menu">☰</button><div class="crumb">Blyns Airlines <span> / </span> <strong>${portalTitle}</strong></div></div>
-          <div class="top-actions"><div class="date-chip">${new Intl.DateTimeFormat("ms-MY", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date())}</div><div class="profile-chip"><div class="avatar">${isAirline ? "AL" : "AP"}</div><div><strong>${portalTitle}</strong><span>Admin workspace</span></div></div><button class="btn btn-ghost btn-sm" data-action="logout">Log out</button></div>
+          <div class="top-actions"><div class="date-chip">${new Intl.DateTimeFormat("ms-MY", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date())}</div><a class="btn btn-soft btn-sm" href="fids.html" target="_blank" rel="noopener">Open FIDS ↗</a><div class="profile-chip"><div class="avatar">${isAirline ? "AL" : "AP"}</div><div><strong>${portalTitle}</strong><span>Admin workspace</span></div></div><button class="btn btn-ghost btn-sm" data-action="logout">Log out</button></div>
         </header>
         <main class="content" id="content"><div class="status-banner">Memuatkan data operasi…</div></main>
       </section>
     </div>`;
+  startAirportFlightSync();
   await renderPage();
 }
 
@@ -583,12 +633,15 @@ function overviewPage() {
   const busy = ops.filter(o => ["boarding", "check-in-open", "delayed"].includes(String(o.status).toLowerCase())).length;
   return `${heading("AIRPORT OPERATIONS", airport?.name || "Airport overview", "Pantau kemudahan dan tugasan operasi tempatan lapangan terbang.", airportPicker())}
     <div class="metric-grid">${metric("DEPARTURE OPERATIONS", departures, "Flights departing from this airport", "↗")}${metric("ARRIVAL OPERATIONS", arrivals, "Flights arriving at this airport", "↙")}${metric("GATES", gates.length, "Registered gate resources", "▣")}${metric("ACTIVE COUNTERS / BELTS", counters.length + belts.length, `${counters.length} counters · ${belts.length} belts`, "▱")}</div>
-    <div class="surface-grid"><section class="panel"><div class="panel-head"><div><h3>Local flight operations</h3><p>Operations linked to the selected airport</p></div><button class="btn btn-soft btn-sm" data-nav="operations">View operations →</button></div><div class="panel-body">${ops.length ? `<div class="table-wrap"><table><thead><tr><th>Flight ID</th><th>Type</th><th>Flight status</th><th>Gate</th><th>Local status</th></tr></thead><tbody>${ops.slice(0,6).map(o => `<tr><td><strong>${esc(flightNumber(o.flightId, c.flights))}</strong><span class="table-secondary">${esc(o.flightId)}</span></td><td>${esc(o.operationType)}</td><td>${pill(flightStatus(o.flightId, c.flights))}</td><td>${esc(resourceCode(o.gateId, gates) || "Unassigned")}</td><td>${pill(o.status)}</td></tr>`).join("")}</tbody></table></div>` : emptyState("No flight operations", "Apabila Airline Admin mencipta penerbangan, rekod departure dan arrival akan muncul di sini.", "✈")}</div></section>
+    <div class="surface-grid"><section class="panel"><div class="panel-head"><div><h3>Local flight operations</h3><p>Operations linked to the selected airport</p></div><button class="btn btn-soft btn-sm" data-nav="operations">View operations →</button></div><div class="panel-body">${ops.length ? `<div class="table-wrap"><table><thead><tr><th>Flight ID</th><th>Type</th><th>Airline status</th><th>Gate</th><th>Local status</th></tr></thead><tbody>${ops.slice(0,6).map(o => `<tr><td><strong>${esc(flightNumber(o.flightId, c.flights))}</strong><span class="table-secondary">${esc(o.flightId)}</span></td><td>${esc(o.operationType)}</td><td>${pill(operationAirlineStatus(o, c.flights))}</td><td>${esc(resourceCode(o.gateId, gates) || "Unassigned")}</td><td>${pill(o.status)}</td></tr>`).join("")}</tbody></table></div>` : emptyState("No flight operations", "Apabila Airline Admin mencipta penerbangan, rekod departure dan arrival akan muncul di sini.", "✈")}</div></section>
     <section class="panel"><div class="panel-head"><div><h3>Airport facilities</h3><p>Manage local terminal resources</p></div></div><div class="panel-body"><div class="quick-links"><button class="quick-link" data-nav="airports"><strong>Airports</strong><span>Airport registry</span></button><button class="quick-link" data-nav="terminals"><strong>Terminals</strong><span>Terminal directory</span></button><button class="quick-link" data-nav="gates"><strong>Gates</strong><span>${gates.length} registered</span></button><button class="quick-link" data-nav="counters"><strong>Check-in Counters</strong><span>${counters.length} registered</span></button><button class="quick-link" data-nav="belts"><strong>Baggage Belts</strong><span>${belts.length} registered</span></button><button class="quick-link" data-nav="staff"><strong>Airport Staff</strong><span>Staff ID records</span></button></div></div></section></div>`;
 }
 function airportCode(id, airports = state.cache.airports || []) { const found = airports.find(a => (a.airportId || a.id) === id); return found?.code || id || "—"; }
 function flightNumber(id, flights = state.cache.flights || []) { return flights.find(f => (f.flightId || f.id) === id)?.flightNumber || id || "—"; }
-function flightStatus(id, flights = state.cache.flights || []) { return flights.find(f => (f.flightId || f.id) === id)?.status || "unknown"; }
+function flightStatus(id, flights = state.cache.flights || []) { return flights.find(f => (f.flightId || f.id) === id)?.status || ""; }
+function operationAirlineStatus(operation, flights = state.cache.flights || []) {
+  return flightStatus(operation.flightId, flights) || "unknown";
+}
 function resourceCode(id, rows = []) { return rows.find(row => row.id === id || row.gateId === id || row.counterId === id || row.beltId === id || row.terminalId === id)?.code || id || ""; }
 function emptyState(title, desc, icon = "◇") { return `<div class="empty-state"><div class="empty-icon">${icon}</div><strong>${title}</strong><span>${desc}</span></div>`; }
 
@@ -652,9 +705,9 @@ function operationTable(rows) {
   const belts = state.cache.baggageBelts || [];
   const body = rows.map(row => {
     const counterLabels = (row.counterIds || []).map(id => resourceCode(id, counters)).filter(Boolean).join(", ") || "—";
-    return `<tr data-search="${esc(`${flightNumber(row.flightId, flights)} ${row.operationType} ${row.status} ${flightStatus(row.flightId, flights)}`.toLowerCase())}"><td><strong>${esc(flightNumber(row.flightId, flights))}</strong><span class="table-secondary">${esc(row.flightId)}</span></td><td>${pill(row.operationType)}</td><td>${pill(flightStatus(row.flightId, flights))}</td><td>${esc(resourceCode(row.gateId, gates) || "Not assigned")}</td><td>${esc(counterLabels)}</td><td>${esc(resourceCode(row.beltId, belts) || "Not assigned")}</td><td>${row.operationType === "departure" ? dateLabel(row.estimatedDeparture) : dateLabel(row.estimatedArrival)}</td><td>${pill(row.status)}</td><td>${actions(row.id, true)}</td></tr>`;
+    return `<tr data-search="${esc(`${flightNumber(row.flightId, flights)} ${row.operationType} ${row.status} ${operationAirlineStatus(row, flights)}`.toLowerCase())}"><td><strong>${esc(flightNumber(row.flightId, flights))}</strong><span class="table-secondary">${esc(row.flightId)}</span></td><td>${pill(row.operationType)}</td><td>${pill(operationAirlineStatus(row, flights))}</td><td>${esc(resourceCode(row.gateId, gates) || "Not assigned")}</td><td>${esc(counterLabels)}</td><td>${esc(resourceCode(row.beltId, belts) || "Not assigned")}</td><td>${row.operationType === "departure" ? dateLabel(row.estimatedDeparture) : dateLabel(row.estimatedArrival)}</td><td>${pill(row.status)}</td><td>${actions(row.id, true)}</td></tr>`;
   }).join("");
-  return tableShell(rows, "No flight operations", body, ["Flight", "Operation", "Flight status", "Gate", "Check-in counters", "Baggage belt", "Estimated time", "Local status"]);
+  return tableShell(rows, "No flight operations", body, ["Flight", "Operation", "Airline status", "Gate", "Check-in counters", "Baggage belt", "Estimated time", "Local status"]);
 }
 function staffTable(rows) {
   const body = rows.map(row => `<tr data-search="${esc(`${row.displayName} ${row.staffId}`.toLowerCase())}"><td><strong>${esc(row.staffId || row.id)}</strong></td><td>${esc(row.displayName)}</td><td>${pill(row.active === false ? "inactive" : "active")}</td><td>${row.pinVerifier ? pill("PIN configured") : pill("PIN missing")}</td><td>${actions(row.id)}</td></tr>`).join("");
@@ -670,7 +723,7 @@ async function renderPage() {
     content.innerHTML = state.page === "overview" ? overviewPage() : modulePage(state.page);
     wirePageEvents();
   } catch (error) {
-    content.innerHTML = `${heading("SYSTEM STATUS", "Data could not be loaded", "Semak sambungan internet, Firebase config dan Firestore Rules yang diterbitkan.")}<div class="panel"><div class="panel-body"><div class="notice">${esc(error.message || "Operasi gagal.")}</div><button class="btn btn-primary" style="margin-top:14px" data-action="refresh">Try again</button></div></div>`;
+    content.innerHTML = `${heading("SYSTEM STATUS", "Data could not be loaded", "Semak sambungan internet, Firebase config dan Firestore Rules yang diterbitkan.")}<div class="panel"><div class="panel-body"><div class="notice">${esc(describeFirebaseError(error, `Baca data ${state.page}`))}</div><button class="btn btn-primary" style="margin-top:14px" data-action="refresh">Try again</button></div></div>`;
     wirePageEvents();
   }
 }
@@ -777,10 +830,10 @@ function formFields(page, record = {}) {
   if (page === "operations") {
     const op = record.operationType;
     const fields = [
-      { name: "gateId", label: "Assigned gate", type: "select", options: [{ value: "", label: "Not assigned" }, ...(c.gates || []).filter(g => g.active !== false).map(g => ({ value: g.gateId || g.id, label: g.code }))] },
-      { name: "counterIds", label: "Assigned check-in counters", type: "multi", options: (c.counters || []).filter(x => x.active !== false).map(x => ({ value: x.counterId || x.id, label: x.code })) },
-      { name: "beltId", label: "Baggage belt", type: "select", options: [{ value: "", label: "Not assigned" }, ...(c.baggageBelts || []).filter(b => b.active !== false).map(b => ({ value: b.beltId || b.id, label: b.code }))] },
-      { name: "status", label: "Local operation status", type: "select", options: ["scheduled", "check-in-open", "check-in-closed", "boarding", "final-call", "gate-closed", "departed", "arrived", "delayed", "completed"].map(x => ({ value: x, label: x })) }
+      { name: "gateId", label: "Assigned gate", type: "select", options: [{ value: "", label: "Not assigned" }, ...(c.gates || []).filter(g => g.active !== false).map(g => ({ value: g.gateId || g.id, label: `${terms.find(t => (t.terminalId || t.id) === g.terminalId)?.code || "Terminal"} · ${g.code}` }))] },
+      { name: "counterIds", label: "Assigned check-in counters", type: "multi", options: (c.counters || []).filter(x => x.active !== false).map(x => ({ value: x.counterId || x.id, label: `${terms.find(t => (t.terminalId || t.id) === x.terminalId)?.code || "Terminal"} · ${x.code}` })) },
+      { name: "beltId", label: "Baggage belt", type: "select", options: [{ value: "", label: "Not assigned" }, ...(c.baggageBelts || []).filter(b => b.active !== false).map(b => ({ value: b.beltId || b.id, label: `${terms.find(t => (t.terminalId || t.id) === b.terminalId)?.code || "Terminal"} · ${b.code}` }))] },
+      { name: "status", label: "Local operation status", type: "select", options: ["scheduled", "check-in-open", "check-in-closed", "boarding", "final-call", "gate-closed", "gate-change", "departed", "arrived", "delayed", "completed"].map(x => ({ value: x, label: x })) }
     ];
     if (op === "departure") fields.push({ name: "estimatedDeparture", label: "Estimated departure", type: "datetime-local" });
     if (op === "arrival") fields.push({ name: "estimatedArrival", label: "Estimated arrival", type: "datetime-local" });
@@ -869,9 +922,9 @@ async function buildRecord(page, form, existing = {}) {
   }
   if (["terminals", "gates", "counters", "belts"].includes(page)) result.airportId = existing.airportId || state.selectedAirport;
   if (page === "terminals") result.terminalId = existing.terminalId || existing.id || `TM_${cleanId(result.airportId)}_${cleanId(result.code)}`;
-  if (page === "gates") result.gateId = existing.gateId || existing.id || `GT_${cleanId(result.airportId)}_${cleanId(result.code)}`;
-  if (page === "counters") result.counterId = existing.counterId || existing.id || `CT_${cleanId(result.airportId)}_${cleanId(result.code)}`;
-  if (page === "belts") result.beltId = existing.beltId || existing.id || `BB_${cleanId(result.airportId)}_${cleanId(result.code)}`;
+  if (page === "gates") result.gateId = existing.gateId || existing.id || `GT_${cleanId(result.airportId)}_${cleanId(result.terminalId)}_${cleanId(result.code)}`;
+  if (page === "counters") result.counterId = existing.counterId || existing.id || `CT_${cleanId(result.airportId)}_${cleanId(result.terminalId)}_${cleanId(result.code)}`;
+  if (page === "belts") result.beltId = existing.beltId || existing.id || `BB_${cleanId(result.airportId)}_${cleanId(result.terminalId)}_${cleanId(result.code)}`;
   if (page === "operations") {
     result.operationId = existing.operationId || existing.id;
     result.counterIds = result.counterIds || [];
@@ -917,37 +970,55 @@ function openEditor(page, record = null) {
   const isEdit = Boolean(record);
   const values = formValues(page, record || {});
   const fields = formFields(page, record || {});
-  const html = `<div class="modal-backdrop" id="modal-backdrop"><form class="modal" id="record-form"><div class="modal-head"><div><h2>${isEdit ? "Edit" : "Create"} ${module.title.replace(/s$/, "")}</h2><p>Changes apply to the shared Blyns Airlines Firestore data.</p></div><button class="modal-close" type="button" data-action="close-modal">×</button></div><div class="modal-body"><div class="form-grid">${fields.map(field => fieldControl(field, values[field.name] ?? field.default)).join("")}</div><div class="modal-error" id="modal-error"></div></div><div class="modal-foot"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">${isEdit ? "Save changes" : "Create record"}</button></div></form></div>`;
+  const html = `<div class="modal-backdrop" id="modal-backdrop"><form class="modal" id="record-form"><div class="modal-head"><div><h2>${isEdit ? "Edit" : "Create"} ${module.title.replace(/s$/, "")}</h2><p>Tiada had bilangan rekod. Setiap rekod baharu disimpan secara berasingan.</p></div><button class="modal-close" type="button" data-action="close-modal">×</button></div><div class="modal-body"><div class="form-grid">${fields.map(field => fieldControl(field, values[field.name] ?? field.default)).join("")}</div><div class="modal-error" id="modal-error"></div></div><div class="modal-foot"><button class="btn btn-ghost" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit" value="finish">${isEdit ? "Save changes" : "Create record"}</button>${!isEdit ? `<button class="btn btn-soft" style="order:-1" type="submit" value="another">Create &amp; add another</button>` : ""}</div></form></div>`;
   document.body.insertAdjacentHTML("beforeend", html);
   state.modal = { page, record };
   $("#record-form").addEventListener("submit", async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     const errorNode = $("#modal-error");
     errorNode.textContent = "";
-    const submit = $("#record-form button[type=submit]");
-    submit.disabled = true;
-    submit.textContent = "Saving…";
+    const createAnother = !isEdit && event.submitter?.value === "another";
+    const submitButtons = $$('button[type="submit"]', form);
+    submitButtons.forEach(button => { button.disabled = true; });
+    const activeButton = event.submitter;
+    if (activeButton) activeButton.textContent = "Saving…";
     try {
-      const recordData = await buildRecord(page, event.currentTarget, values);
+      const recordData = await buildRecord(page, form, values);
       const id = record?.id || recordData.airportId || recordData.aircraftId || recordData.seatMapId || recordData.flightId || recordData.packageId || recordData.terminalId || recordData.gateId || recordData.counterId || recordData.beltId || recordData.operationId || recordData.staffId;
+      if (!record) {
+        const duplicate = await getRecord(module.collection, id);
+        if (duplicate) throw new Error("Rekod dengan ID/kod ini sudah wujud. Gunakan kod unik untuk mencipta rekod tambahan.");
+      }
       const existingRows = state.cache[module.collection] || [];
       if (!record && existingRows.some(row => row.id === id)) throw new Error("Rekod dengan ID/kod ini sudah wujud.");
       if (page === "flights") {
-        const sameNumber = await queryCollection("flights", { field: "flightNumber", value: recordData.flightNumber, limit: 10 });
+        const sameNumber = await queryCollection("flights", { field: "flightNumber", value: recordData.flightNumber });
         if (sameNumber.some(row => row.id !== (record?.id || recordData.flightId))) throw new Error("Flight Number ini sudah digunakan.");
       }
       if (page === "airports") {
-        const sameCode = existingRows.some(row => row.id !== (record?.id || recordData.airportId) && String(row.code).toUpperCase() === String(recordData.code).toUpperCase());
+        const currentAirports = await queryCollection("airports");
+        const sameCode = currentAirports.some(row => row.id !== (record?.id || recordData.airportId) && String(row.code).toUpperCase() === String(recordData.code).toUpperCase());
         if (sameCode) throw new Error("Airport code ini sudah digunakan.");
       }
       await saveRecord(module.collection, id, recordData);
+      if (createAnother) {
+        form.reset();
+        submitButtons.forEach(button => { button.disabled = false; });
+        const anotherButton = form.querySelector('button[value="another"]');
+        const finishButton = form.querySelector('button[value="finish"]');
+        if (anotherButton) anotherButton.textContent = "Create & add another";
+        if (finishButton) finishButton.textContent = "Create record";
+        showToast("Record created. You can add another one.");
+        return;
+      }
       closeModal();
       showToast(isEdit ? "Record updated successfully." : "Record created successfully.");
       await renderPage();
     } catch (error) {
-      errorNode.textContent = error.message || "Save failed.";
-      submit.disabled = false;
-      submit.textContent = isEdit ? "Save changes" : "Create record";
+      errorNode.textContent = describeFirebaseError(error, `Simpan rekod dalam ${module.collection}`);
+      submitButtons.forEach(button => { button.disabled = false; });
+      if (activeButton) activeButton.textContent = createAnother ? "Create & add another" : (isEdit ? "Save changes" : "Create record");
     }
   });
 }
@@ -960,7 +1031,7 @@ async function handleDelete(page, id) {
     await removeRecord(MODULES[page].collection, id);
     showToast("Record deleted.");
     await renderPage();
-  } catch (error) { showToast(error.message || "Delete failed.", "error"); }
+  } catch (error) { showToast(describeFirebaseError(error, `Padam ${MODULES[page].collection}/${id}`), "error"); }
 }
 
 async function seedStarterAirports() {
@@ -983,7 +1054,7 @@ async function seedStarterAirports() {
     }
     showToast(missing.length ? `${missing.length} starter airports created.` : "Starter airports already exist.");
     await renderPage();
-  } catch (error) { showToast(error.message || "Could not initialize airports.", "error"); }
+  } catch (error) { showToast(describeFirebaseError(error, "Initialize starter airports"), "error"); }
 }
 
 function wireGlobalEvents() {
@@ -1033,6 +1104,7 @@ async function boot() {
       state.page = "overview";
       renderWorkspace();
     } else if (event.newValue !== "unlocked" && $("#sidebar")) {
+      stopAirportFlightSync();
       closeModal();
       state.page = "overview";
       renderAccess("Sesi Admin telah ditamatkan pada browser lain.");
